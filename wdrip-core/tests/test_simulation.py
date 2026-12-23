@@ -74,6 +74,53 @@ class TestDripSimulation(unittest.TestCase):
             flow = result.emitter_flow["E1"][0]
             self.assertGreater(flow, 0, "滴头流量应大于 0")
     
+    def _new_sim(self, **engine_kwargs):
+        from wdrip.simulation import DripSimulation
+        from wdrip.simulation.engine import IterativeWNTRSimulatorEngine
+        return DripSimulation(self.net, engine=IterativeWNTRSimulatorEngine(**engine_kwargs))
+
+    def test_source_head_zero_is_valid(self):
+        """head=0 是有效零表压边界，不再回退为 10 m"""
+        from wdrip.simulation import DripSimulation
+        self.net.nodes["R1"].head = 0
+        sim = DripSimulation(self.net)
+        wn = sim._build_wntr_model()
+        # R1 高程为 0，head=0 → 总水头 0；旧行为会回退为 10
+        self.assertAlmostEqual(wn.get_node("R1").base_head, 0.0)
+
+    def test_source_head_invalid_rejected(self):
+        """负值/None/NaN 作为输入错误拒绝，不回退 10 m"""
+        for bad in (-1.0, None, float("nan")):
+            self.net.nodes["R1"].head = bad
+            result = self._new_sim().run(duration=0)
+            self.assertFalse(result.success, msg=f"head={bad!r} 应失败")
+            self.assertIn("输入错误", result.message)
+            self.assertIn("水头", result.message)
+
+    def test_iterative_diagnostics(self):
+        result = self._new_sim().run(duration=0)
+        self.assertTrue(result.success, msg=result.message)
+        self.assertTrue(result.converged, msg=result.message)
+        self.assertIsInstance(result.iterations, int)
+        self.assertGreaterEqual(result.iterations, 1)
+        self.assertLess(result.mass_balance, 5e-3)
+        self.assertIsNotNone(result.max_emitter_residual)
+        self.assertIsNotNone(result.stopping_residual)
+        self.assertIn(result.stopping_reason,
+                      ("mass_balance", "max_emitter_relative", "absolute_floor"))
+        self.assertIn("迭代", result.message)
+        self.assertIn("收敛", result.message)
+        self.assertIn("最终质量平衡", result.message)
+
+    def test_iterative_max_iter_is_not_convergence(self):
+        result = self._new_sim(max_iter=1).run(duration=0)
+        self.assertTrue(result.success, msg=result.message)
+        self.assertFalse(result.converged)
+        self.assertEqual(result.iterations, 1)
+        self.assertEqual(result.stopping_reason, "max_iter")
+        self.assertIn("未收敛", result.message)
+        self.assertNotIn("模拟成功", result.message)
+
     @unittest.skip("水质模拟需要额外配置")
     def test_water_quality(self):
         """水质模拟（暂跳）"""

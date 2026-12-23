@@ -138,6 +138,14 @@ class IterativeWNTRSimulatorEngine(SimulationEngine):
     
     在 WNTRSimulator 基础上，通过"设置 demand→求解→修正→再求解"迭代，
     逼近包含沿程损失的正确结果，无需 EPANET 库。
+
+    停止规则（任一满足即停，OR）：
+      (1) 主判据 |Σq−Σd| / max(Σd, 1e-12) < rel_tol_total（默认 5e-3）；
+      (2) 次级判据 max|q−d| / q_max < rel_tol_max（默认 1e-3）；
+      (3) 绝对下限 max|q−d| < tolerance（默认 1e-10 m³/s）。
+    Σd=0 时用 1e-12 分母，只有 Σq=0 才满足主判据。
+    达到 k=k_max 仍未满足上述判据时，converged=False、stopping_reason='max_iter'，
+    仅作为终止，不视为收敛。
     """
     
     name = "iterative"
@@ -145,6 +153,7 @@ class IterativeWNTRSimulatorEngine(SimulationEngine):
     description = "通过迭代逼近 emitter 沿程损失，无需 EPANET，但速度较慢"
     
     def __init__(self, max_iter: int = 25, tolerance: float = 1e-10,
+                 rel_tol_total: float = 5e-3, rel_tol_max: float = 1e-3,
                  progress_callback=None):
         super().__init__()
         # 收敛以总流量判据为主(见 run):Σq 相对变化 < 0.5% ≈ 质量平衡
@@ -156,6 +165,16 @@ class IterativeWNTRSimulatorEngine(SimulationEngine):
         # max_iter=25:总流量判据下典型田块 5~6 轮收敛,预算充裕。
         self.max_iter = max_iter
         self.tolerance = tolerance
+        # 可配置收敛阈值:主判据(总流量/质量平衡缺口)与单滴头兜底判据。
+        # 默认 5e-3 / 1e-3 与旧行为一致;对照/验证时可收紧到 1e-9 / 1e-12。
+        self.rel_tol_total = rel_tol_total
+        self.rel_tol_max = rel_tol_max
+        self.converged = False
+        self.iterations = 0
+        self.stopping_reason = None
+        self.last_rel_total = None
+        self.last_max_change = None
+        self.last_max_ratio = None
         # 可选进度回调: callback(percent: int, message: str)
         self.progress_callback = progress_callback
     
@@ -189,6 +208,7 @@ class IterativeWNTRSimulatorEngine(SimulationEngine):
         # 收敛判据以"施加需求"为基准:DDA 下源流量=Σd,报告出流=Σq,
         # |Σq−Σd|/Σd 即质量平衡缺口,与阻尼系数无关。
         prev_flows = {n['id']: 0.0 for n in emitter_nodes}
+        rel_total = float('inf')  # 供未收敛警告使用(循环未执行时也安全)
 
         for iteration in range(self.max_iter):
             sim = wntr.sim.WNTRSimulator(wn_model)
@@ -243,26 +263,49 @@ class IterativeWNTRSimulatorEngine(SimulationEngine):
             # 阻尼会让出流序列"看似不变"而假收敛)——审稿要报的数
             rel_total = abs(total_q - total_demand) / max(total_demand, 1e-12)
             q_scale = max(max_q, 1e-9)
+            self.last_rel_total = rel_total
+            self.last_max_change = max_change
+            self.last_max_ratio = max_change / q_scale
 
             logger.debug(f"  迭代{iteration+1}: max_change={max_change:.3e} "
                          f"rel_total={rel_total:.3e}")
             if self.progress_callback:
                 pct = int((iteration + 1) / self.max_iter * 100)
                 self.progress_callback(pct, f"迭代 {iteration+1}/{self.max_iter}")
-            if rel_total < 5e-3:
-                # 总流量缺口 < 0.5%(即质量平衡缺口)
-                logger.debug(f"  收敛于迭代{iteration+1} (总流量缺口 {rel_total:.2e})")
+            if rel_total < self.rel_tol_total:
+                # 总流量缺口(即质量平衡缺口)低于阈值
+                self.converged = True
+                self.iterations = iteration + 1
+                self.stopping_reason = "mass_balance"
+                logger.info(f"  迭代求解器第{iteration+1}轮收敛 "
+                            f"(总流量缺口 {rel_total:.2e})")
                 break
             # 单滴头判据(兜底):最大单滴头缺口 |q−d| / 全网最大滴头出流
             # < 0.1% 即收敛。绝对值判据与滴头流量量级耦合(单滴头 ~2 L/h
             # ≈ 5.6e-7 m³/s,旧 tolerance 1e-7 m³/s ≈ 整个滴头流量),小
             # 流量田块会假收敛。1e-9 下限防全 0 流量除零;
             # tolerance 作绝对下限兜底(数值零变化),保留参数语义不破坏 API
-            if max_change / q_scale < 1e-3 or max_change < self.tolerance:
-                logger.debug(f"  收敛于迭代{iteration+1} "
-                             f"(单滴头缺口 {max_change / q_scale:.2e})")
+            if max_change / q_scale < self.rel_tol_max:
+                self.converged = True
+                self.iterations = iteration + 1
+                self.stopping_reason = "max_emitter_relative"
+                logger.info(f"  迭代求解器第{iteration+1}轮收敛 "
+                            f"(单滴头缺口 {max_change / q_scale:.2e})")
+                break
+            if max_change < self.tolerance:
+                self.converged = True
+                self.iterations = iteration + 1
+                self.stopping_reason = "absolute_floor"
+                logger.info(f"  迭代求解器第{iteration+1}轮收敛 "
+                            f"(单滴头绝对残差 {max_change:.2e} m³/s)")
                 break
         
+        if not self.converged:
+            self.iterations = self.max_iter
+            self.stopping_reason = "max_iter"
+            logger.warning(f"  迭代求解器达到最大迭代次数 {self.max_iter} 仍未收敛 "
+                           f"(总流量缺口 {rel_total:.2e});结果按未收敛返回")
+
         # 最终结果
         sim = wntr.sim.WNTRSimulator(wn_model)
         wntr_results = sim.run_sim()

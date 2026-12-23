@@ -22,6 +22,13 @@ class SimulationResult:
         node_quality: 节点水质 {node_id: np.ndarray}（水肥模拟用）
         time_steps: 时间步（seconds）
         duration_seconds: 模拟时长（seconds）
+        converged: 迭代引擎是否满足收敛判据（None = 不适用）
+        iterations: 迭代引擎实际迭代次数
+        mass_balance: |Σq−Σd|/Σd（分数），最终质量平衡缺口
+        max_emitter_residual: max|d−q|（m³/s），最终结果的最大单滴头残差
+        stopping_residual: 停止轮 |Σq−Σd|/Σd（分数），停止判据残差
+        stopping_max_change: 停止轮 max|d−q|（m³/s）
+        stopping_reason: mass_balance / max_emitter_relative / absolute_floor / max_iter
     """
     success: bool = False
     message: str = ""
@@ -33,6 +40,13 @@ class SimulationResult:
     node_quality: Dict[str, np.ndarray] = field(default_factory=dict)
     time_steps: np.ndarray = field(default_factory=lambda: np.array([0]))
     duration_seconds: int = 0
+    converged: Optional[bool] = None
+    iterations: Optional[int] = None
+    mass_balance: Optional[float] = None
+    max_emitter_residual: Optional[float] = None
+    stopping_residual: Optional[float] = None
+    stopping_max_change: Optional[float] = None
+    stopping_reason: Optional[str] = None
 
     def get_pressure_at(self, node_id: str, timestep: int = 0) -> Optional[float]:
         """获取指定节点在指定时间步的压力"""

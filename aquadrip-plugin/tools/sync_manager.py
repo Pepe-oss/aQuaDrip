@@ -432,6 +432,8 @@ class SyncManager:
                     # 模拟时总水头 = elevation + head(见 simulation 的
                     # Reservoir 构建)。此处不再强制覆盖用户设置——
                     # 仅当总水头低于管网最高点(水送不到高处)时警告。
+                    if node.head is None:
+                        continue
                     total = node.elevation + node.head
                     if total < max_elev:
                         self.log(

@@ -115,7 +115,7 @@ class TopologyBuilder:
             node_type = self._safe_attr_str(feat, "node_type", "junction")
             elev = self._safe_attr(feat, "elevation", 0)
             source_type = self._safe_attr_str(feat, "source_type", "well")
-            head = self._safe_attr(feat, "head", 0)
+            head = self._safe_attr(feat, "head", None)  # 缺失/NULL → None，与显式 0 区分
             available_flow = self._safe_attr(feat, "available_flow", 0)
 
             if node_type == "source":

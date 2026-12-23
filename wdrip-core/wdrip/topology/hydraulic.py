@@ -95,7 +95,7 @@ class HydraulicGraph:
         for nid, node in network.nodes.items():
             hn = HydraulicNode(id=nid, elevation=node.elevation)
             
-            if hasattr(node, "head") and node.head > 0:
+            if hasattr(node, "head") and node.head is not None and node.head >= 0:
                 hn.node_type = "reservoir"
                 hn.head = node.head
             if hasattr(node, "demand"):

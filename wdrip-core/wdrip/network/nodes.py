@@ -32,12 +32,12 @@ class SourceNode(DripNode):
     Attributes:
         source_type: 水源类型（well=机井, reservoir=蓄水池, canal=河渠, outlet=出水口）
         available_flow: 可用流量（m³/s）
-        head: 水头/扬程（m）
+        head: 水头/扬程（m），相对水源高程的压力水头；0 为有效零表压，None 表示缺失
         water_quality: 初始水质（默认 0，用于水肥模拟）
     """
     source_type: str = "well"
     available_flow: float = 0.0
-    head: float = 0.0
+    head: Optional[float] = 0.0
     water_quality: float = 0.0
 
 

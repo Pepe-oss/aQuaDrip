@@ -353,7 +353,9 @@ def _calibrate_source_head(net, obs_data: dict, learning_rate: float):
     layer = find_layer(QgsProject.instance(), "aqd_nodes")
     if layer is None:
         return None
-    old_head = float(src.head or 0)
+    if src.head is None:
+        raise ValueError("水源水头缺失，无法进行校准")
+    old_head = float(src.head)
     delta = max(-2.0, min(2.0, -learning_rate * err))
     new_head = max(0.5, old_head + delta)
     if abs(new_head - old_head) < 1e-3:
