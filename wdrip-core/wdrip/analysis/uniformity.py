@@ -1,4 +1,4 @@
-"""均匀度分析器 — CU / DU / EU"""
+"""均匀度分析器 — CU / DU / LPQ"""
 
 import numpy as np
 from typing import Dict, List, Optional, Tuple
@@ -8,7 +8,7 @@ class UniformityAnalyzer:
     """滴灌均匀度分析器
     
     提供克里斯琴森均匀度(CU)、低四分之一均匀度(DU)、
-    灌水均匀度(EU)三种指标。
+    低压力四分位出流比(LPQ)三种指标。
     """
     
     @staticmethod
@@ -48,15 +48,12 @@ class UniformityAnalyzer:
         return 100.0 * mean_lq / mean_q
     
     @staticmethod
-    def eu(flows: np.ndarray, pressures: np.ndarray, emitter_x: float = 0.5) -> float:
-        """灌水均匀度 Emission Uniformity (%)
+    def lpq(flows: np.ndarray, pressures: np.ndarray, emitter_x: float = 0.5) -> float:
+        """低压力四分位出流比 Low-Pressure Quartile discharge ratio (LPQ, %)
 
-        实测流量法：EU = 100 × (q̄_low_p / q̄_avg)
-        其中 q̄_low_p 是压力最低的 1/4 区域滴头的平均流量。
-
-        本方法直接用模拟/实测流量计算，emitter_x 参数保留用于签名兼容
-        （标准 ASAE EU 公式 EU = 100·(1-1.27·CV/√e)·(q_min/q_avg) 中的
-        压力估算分支需要 x，但当前路径总有流量数据，故不参与计算）。
+        LPQ = 100 × (q̄_lpq / q̄)，其中 q̄_lpq 是压力最低 1/4 滴头的平均流量，
+        q̄ 是全田滴头平均流量。平均流量为 0、无流量或无压力数据时返回 NaN
+        （未定义），不再返回 0。
 
         Args:
             flows: 各滴头流量数组（L/h）
@@ -64,18 +61,25 @@ class UniformityAnalyzer:
             emitter_x: 滴头流态指数（保留参数，当前实现未使用）
         """
         if flows is None or len(flows) == 0:
-            return 0.0
+            return float("nan")
         flows = np.asarray(flows, dtype=float)
-        pressures = np.asarray(pressures, dtype=float)
+        pressures = np.asarray(pressures, dtype=float) if pressures is not None else np.array([])
+        if len(pressures) == 0:
+            return float("nan")
         mean_q = np.mean(flows)
-        if mean_q <= 0 or len(pressures) == 0:
-            return 0.0
+        if not np.isfinite(mean_q) or mean_q <= 0:
+            return float("nan")
         # 取最小压力对应的 1/4 最低压力节点
         sorted_idx = np.argsort(pressures)
         n_lq = max(1, len(sorted_idx) // 4)
         low_p_idx = sorted_idx[:n_lq]
         mean_flow_low_p = np.mean(flows[low_p_idx])
         return 100.0 * mean_flow_low_p / mean_q
+
+    @staticmethod
+    def eu(flows: np.ndarray, pressures: np.ndarray, emitter_x: float = 0.5) -> float:
+        """Deprecated alias for LPQ (low-pressure quartile discharge ratio)."""
+        return UniformityAnalyzer.lpq(flows, pressures, emitter_x)
     
     @staticmethod
     def evaluate(cu: float) -> Dict[str, str]:
@@ -99,7 +103,7 @@ class UniformityAnalyzer:
         
         Args:
             emitter_flows: {node_id: 流量数组}
-            node_pressures: {node_id: 压力数组}（可选，用于 EU）
+            node_pressures: {node_id: 压力数组}（可选，用于 LPQ）
             emitter_x: 滴头流态指数
             
         Returns:
@@ -126,7 +130,7 @@ class UniformityAnalyzer:
             "衰减率": round((1 - np.min(flows) / np.max(flows)) * 100, 1) if np.max(flows) > 0 else 0,
         }
         
-        # EU（如果有压力数据）
+        # LPQ（如果有压力数据）
         if node_pressures and emitter_x is not None:
             # 按节点 ID 对齐滴头流量与压力：node_pressures 含全部节点
             # （junction/source 等），与 emitter_flows 键集不同，仅按
@@ -140,7 +144,7 @@ class UniformityAnalyzer:
                                     for nid in common])
                 pressures_p = np.array([float(node_pressures[nid][0])
                                         for nid in common])
-                eu_val = UniformityAnalyzer.eu(flows_p, pressures_p, emitter_x)
-                result["EU"] = round(eu_val, 1)
+                lpq_val = UniformityAnalyzer.lpq(flows_p, pressures_p, emitter_x)
+                result["LPQ"] = None if not np.isfinite(lpq_val) else round(lpq_val, 1)
         
         return result

@@ -49,8 +49,18 @@ class TestUniformityAnalyzer(unittest.TestCase):
         result = UniformityAnalyzer.analyze_all(flows, pressures)
         self.assertIn("CU", result)
         self.assertIn("DU", result)
-        self.assertIn("EU", result)
+        self.assertIn("LPQ", result)
         self.assertIn("CU评价", result)
+
+    def test_lpq_zero_mean_undefined(self):
+        flows = np.zeros(8)
+        pressures = np.arange(8, dtype=float)
+        self.assertTrue(np.isnan(UniformityAnalyzer.lpq(flows, pressures)))
+        result = UniformityAnalyzer.analyze_all(
+            {f"E{i}": np.array([0.0]) for i in range(8)},
+            {f"E{i}": np.array([float(i)]) for i in range(8)})
+        self.assertIn("LPQ", result)
+        self.assertIsNone(result["LPQ"])
 
 
 class TestFertigationAnalyzer(unittest.TestCase):

@@ -25,7 +25,8 @@ networks, valve-gated rotation shifts, and irrigation uniformity metrics.
   pressure-dependent demand (PDD); emitter discharge q = k·P^x with per-node exponents;
   closed valves modeled with strict shutoff semantics; DEM-based elevations.
 - **Irrigation quality metrics** — Christiansen's CU, distribution uniformity (DU) and
-  emission uniformity (EU) per ASAE EP405.1.
+  the low-pressure quartile discharge ratio (LPQ). CU and DU follow ASAE EP405.1; LPQ
+  is a pressure-ranked proxy, undefined when mean discharge is zero.
 - **Model calibration** — observation-point based, hf²-weighted roughness adjustment with
   joint source-head calibration for supply-limited networks.
 - **Management zones & rotation** — single-valve or multi-valve zones (manual custom labels
@@ -126,7 +127,7 @@ aQuaDrip/
 │   │   ├── builder/     # Network builders
 │   │   ├── equipment/   # Equipment system
 │   │   ├── simulation/  # WNTR simulation wrapper (3-tier engine strategy)
-│   │   ├── analysis/    # Result analysis (CU/DU/EU, …)
+│   │   ├── analysis/    # Result analysis (CU/DU/LPQ, …)
 │   │   ├── io/          # Import / export
 │   │   ├── emitter_db/  # Emitter parameter database
 │   │   ├── optimizer/   # Optimizer (V3+)
