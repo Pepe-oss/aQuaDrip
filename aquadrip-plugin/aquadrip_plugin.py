@@ -89,6 +89,10 @@ class AQuaDripPlugin:
              QApplication.translate("AquadripPlugin", "查看历史模拟记录，生成结果可视化图层")),
             ("zone_divide.svg", QApplication.translate("AquadripPlugin", "分区划分"), self.on_zone_divide,
              QApplication.translate("AquadripPlugin", "根据阀门位置自动划分管网分区")),
+            ("zone_evaluate.svg", QApplication.translate("AquadripPlugin", "分区水力评估"), self.on_zone_evaluate,
+             QApplication.translate("AquadripPlugin", "对选中的分区多边形做只读水力评估：最小进口水头、流量帽、CU")),
+            ("zone_plan.svg", QApplication.translate("AquadripPlugin", "分区规划"), self.on_zone_plan,
+             QApplication.translate("AquadripPlugin", "按优先度自动规划轮灌分区：分区多边形、行向、进水口、分区阀门与树状主管")),
             ("rotation.svg", QApplication.translate("AquadripPlugin", "轮灌管理"), self.on_rotation,
              QApplication.translate("AquadripPlugin", "配置轮灌调度方案并逐轮次运行水力模拟")),
             ("pipe_pressure.svg", QApplication.translate("AquadripPlugin", "管道承压"), self.on_pipe_pressure_check,
@@ -147,7 +151,7 @@ class AQuaDripPlugin:
 
         # 关闭可能仍开着的非模态对话框，避免其信号回调访问已销毁的主对象
         for attr in ("_prop_dlg", "_edit_dlg", "_trim_dlg", "_viz_dlg",
-                     "_rot_dlg", "_calib_dlg"):
+                     "_rot_dlg", "_calib_dlg", "_zeval_dlg", "_zplan_dlg"):
             dlg = getattr(self, attr, None)
             if dlg is not None:
                 try:
@@ -776,6 +780,38 @@ class AQuaDripPlugin:
             traceback.print_exc()
             self.iface.messageBar().pushWarning(
                 "aQuaDrip", QApplication.translate("AquadripPlugin", "分区划分失败: {0}").format(e))
+
+    def on_zone_plan(self):
+        """分区规划：按优先度自动规划轮灌分区（后台线程 + 可取消，确认后写入图层）"""
+        try:
+            from .ui.zone_planner_dialog import ZonePlannerDialog
+            # 存实例属性防 GC；非模态，关闭时自行等待后台线程结束
+            self._zplan_dlg = ZonePlannerDialog(self.iface,
+                                                parent=self.iface.mainWindow())
+            self._zplan_dlg.finished.connect(
+                lambda: setattr(self, "_zplan_dlg", None))
+            self._zplan_dlg.show()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            self.iface.messageBar().pushWarning(
+                "aQuaDrip", QApplication.translate("AquadripPlugin", "分区规划打开失败: {0}").format(e))
+
+    def on_zone_evaluate(self):
+        """分区水力评估：对选中的分区多边形做只读评估（后台线程 + 可取消）"""
+        try:
+            from .ui.zone_evaluate_dialog import ZoneEvaluateDialog
+            # 存实例属性防 GC；非模态，关闭时自行等待后台线程结束
+            self._zeval_dlg = ZoneEvaluateDialog(self.iface,
+                                                 parent=self.iface.mainWindow())
+            self._zeval_dlg.finished.connect(
+                lambda: setattr(self, "_zeval_dlg", None))
+            self._zeval_dlg.show()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            self.iface.messageBar().pushWarning(
+                "aQuaDrip", QApplication.translate("AquadripPlugin", "分区水力评估打开失败: {0}").format(e))
 
     def _on_zone_apply(self, mode: str, params: dict):
         """分区对话框回执：分发到对应的 ZoneDivider 方法"""

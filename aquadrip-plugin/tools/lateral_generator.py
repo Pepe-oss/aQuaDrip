@@ -51,9 +51,8 @@ class LateralGenerator:
     @staticmethod
     def _utm_zone_crs(lat: float, lon: float) -> QgsCoordinateReferenceSystem:
         """根据经纬度返回对应的 UTM zone EPSG（北/南半球自动判断）。"""
-        zone = int(math.floor((lon + 180) / 6) + 1)
-        epsg = 32600 + zone if lat >= 0 else 32700 + zone
-        return QgsCoordinateReferenceSystem(f"EPSG:{epsg}")
+        from .metric_crs import utm_crs_for
+        return utm_crs_for(lat, lon)
 
     def _reproject_for_layout(self, geom: QgsGeometry) -> QgsGeometry:
         """若几何为地理坐标系（度），重投影到 UTM（米）以便米单位布局计算。
@@ -169,6 +168,115 @@ class LateralGenerator:
                 level=1, duration=6)
         return count
 
+    def generate_for_zones(self, zone_feats, zones_layer) -> int:
+        """按分区生成毛管（分区来自 aqd_zones 图层）
+
+        与 generate() 的区别：裁剪范围是分区多边形；方向角 / 毛管间距 / 滴头
+        规格取分区属性；毛管带分区标签，规划器产的分区同时标记 origin=planner
+        （替换规划结果时随之删除）。底 / 顶边进水的分区在竖引水管位置让出
+        半个间距——引水管与毛管平行，这样它落在两条毛管之间。
+        每个分区内已有的毛管（含手动放置的）先清除。
+
+        Args:
+            zone_feats: aqd_zones 要素列表
+            zones_layer: aqd_zones 图层（取 CRS）
+
+        Returns:
+            生成的毛管条数（全部分区合计）
+        """
+        if not zone_feats:
+            return 0
+        from .layer_utils import find_layer
+        from .metric_crs import (geom_ref_point, is_metric, metric_frame,
+                                 transform_geometry)
+        if not self._get_pipes_layer():
+            raise RuntimeError(QApplication.translate("LateralGenerator", "aqd_pipes 图层未找到，请先初始化图层"))
+        if zones_layer is not None and zones_layer.crs().isValid():
+            crs = zones_layer.crs()
+        else:
+            crs = self._resolve_crs(None)
+        need_proj = not is_metric(crs)
+        valves = find_layer(self.project, "aqd_valves")
+        self._dropped_parts = 0
+        total = 0
+        for zf in zone_feats:
+            geom = QgsGeometry(zf.geometry())
+            if geom is None or geom.isEmpty() or geom.type() != QgsWkbTypes.PolygonGeometry:
+                continue
+            if not geom.isGeosValid():
+                fixed = geom.makeValid()
+                if fixed is not None and not fixed.isEmpty():
+                    geom = fixed
+            _metric, fwd, back = metric_frame(crs, geom_ref_point(geom))
+            layout_geom = transform_geometry(geom, fwd) if need_proj else geom
+            self._src_crs = crs
+            self._is_geographic = bool(crs.isValid() and crs.isGeographic())
+            self._back_xform = back if need_proj else None
+
+            label = str(zf.attribute("zone_id") or zf.attribute("zone") or "")
+            zone_num = None
+            if len(label) > 1 and label[0] == "Z" and label[1:].isdigit():
+                zone_num = int(label[1:])
+            angle = math.radians(float(zf.attribute("row_direction") or 0))
+            spacing = float(zf.attribute("lateral_spacing") or 0)
+            if spacing <= 0:
+                raise ValueError(QApplication.translate(
+                    "LateralGenerator", "分区 {0} 的毛管间距必须大于 0").format(label))
+            emitter_spacing = float(zf.attribute("emitter_spacing") or 0.3)
+            emitter_k = float(zf.attribute("emitter_k") or 0.506)
+            emitter_x = float(zf.attribute("emitter_x") or 0.5)
+            diameter = float(zf.attribute("lateral_d_mm") or 16)
+            roughness = float(zf.attribute("roughness") or 130)
+            origin = str(zf.attribute("origin") or "") or None
+
+            gap = self._riser_gap_point(zf, geom, fwd)
+            lines = self._ridge_layout(layout_geom, spacing, 1, spacing, angle,
+                                       gap_at=gap)
+            if self._back_xform is not None and lines:
+                lines = self._lines_back_to_src(lines)
+            if not lines:
+                continue
+            total += self._write_to_pipes(
+                lines, emitter_spacing, emitter_k, emitter_x, field_geom=geom,
+                zone=label or None, zone_id=zone_num, diameter=diameter,
+                roughness=roughness, origin=origin, quiet=True)
+        self.iface.messageBar().pushMessage(
+            "aQuaDrip",
+            QApplication.translate("LateralGenerator", "已为 {0} 个分区生成 {1} 条毛管").format(len(zone_feats), total),
+            level=0, duration=5)
+        if self._dropped_parts > 0:
+            self.iface.messageBar().pushMessage(
+                "aQuaDrip",
+                QApplication.translate("LateralGenerator", "注意：分区为凹形，{0} 个毛管分段被省略（每行仅保留最长段）").format(self._dropped_parts),
+                level=1, duration=6)
+        return total
+
+    def _riser_gap_point(self, zf, zone_geom: QgsGeometry, fwd) -> Optional[QgsPointXY]:
+        """底 / 顶边进水分区的竖引水管位置（布局坐标系）。
+
+        引水管与分区阀门相连：取该分区开关阀落在分区多边形上的那一端
+        （分区进水口节点）。找不到阀门时返回 None（不做避让）。
+        """
+        if str(zf.attribute("inlet_mode") or "") not in ("mid_bottom", "mid_top"):
+            return None
+        from .layer_utils import find_layer
+        label = str(zf.attribute("zone_id") or zf.attribute("zone") or "")
+        valves = find_layer(self.project, "aqd_valves")
+        if valves is None or not label:
+            return None
+        for f in valves.getFeatures():
+            if str(f.attribute("zone") or "") != label:
+                continue
+            g = f.geometry()
+            if g is None or g.isEmpty():
+                continue
+            pts = [QgsPointXY(p.x(), p.y()) for p in g.vertices()]
+            if len(pts) < 2:
+                continue
+            pt = min(pts, key=lambda p: zone_geom.distance(QgsGeometry.fromPointXY(p)))
+            return fwd.transform(pt) if fwd is not None else pt
+        return None
+
     # ── CRS 回投 ──
 
     def _lines_back_to_src(self, lines: List[QgsLineString]) -> List[QgsLineString]:
@@ -211,7 +319,8 @@ class LateralGenerator:
                       row_spacing: float,
                       tapes_per_ridge: int,
                       tape_spacing: float,
-                      angle: float) -> List[QgsLineString]:
+                      angle: float,
+                      gap_at: QgsPointXY = None) -> List[QgsLineString]:
         """垄模式生成毛管
 
         规则（与 UI 联动一致）：
@@ -219,6 +328,10 @@ class LateralGenerator:
         - tapes_per_ridge > 1 ：垄模式，每垄 tapes_per_ridge 条带以垄中线
           对称分布（垄内间距 tape_spacing）；"垄间距"(row_spacing) 指相邻
           两垄**中心线**之间的距离。
+
+        gap_at：可选的避让点（米制布局坐标）。单带模式下让毛管避开与该点
+        重合的位置——在它两侧各留半个间距（分区竖引水管与毛管平行，用它
+        把引水管让到两条毛管之间）。
         """
         center = geom.centroid().asPoint()
         rot_geom = self._rotate_around(geom, angle, center)
@@ -229,9 +342,16 @@ class LateralGenerator:
         ys: List[float] = []
         if tapes_per_ridge <= 1:
             # 单带模式：每垄 1 条带，垄间距 = row_spacing
+            phase = 0.0
+            if gap_at is not None and row_spacing > 0:
+                # 布局坐标系里毛管沿 x、间距沿 y：把避让点用同一个旋转转到布局系，
+                # 再对包络盒下沿取相位（必须用同一坐标系，不能混用相对 / 绝对坐标）
+                p_rot = self._rotate_around(
+                    QgsGeometry.fromPointXY(QgsPointXY(gap_at)), angle, center).asPoint()
+                phase = (p_rot.y() + 0.5 * row_spacing - bbox.yMinimum()) % row_spacing
             i = 0
             while True:
-                ly = bbox.yMinimum() + i * row_spacing
+                ly = bbox.yMinimum() + phase + i * row_spacing
                 if ly >= bbox.yMaximum():
                     break
                 ys.append(ly)
@@ -351,8 +471,18 @@ class LateralGenerator:
                         emitter_spacing: float,
                         emitter_k: float,
                         emitter_x: float,
-                        field_geom: QgsGeometry = None) -> int:
-        """写入 aqd_pipes 图层（先清除该地块旧毛管，避免重复生成叠加）"""
+                        field_geom: QgsGeometry = None,
+                        zone: str = None,
+                        zone_id: int = None,
+                        diameter: float = 16,
+                        roughness: float = 130,
+                        origin: str = None,
+                        quiet: bool = False) -> int:
+        """写入 aqd_pipes 图层（先清除该地块旧毛管，避免重复生成叠加）
+
+        zone / zone_id：毛管所属轮灌分区（分区规划产物）；origin = "planner"
+        标记为规划器生成，替换规划结果时随之删除；quiet = 不逐次弹提示。
+        """
         layer = self._get_pipes_layer()
         if not layer:
             raise RuntimeError(QApplication.translate("LateralGenerator", "aqd_pipes 图层未找到，请先初始化图层"))
@@ -373,11 +503,17 @@ class LateralGenerator:
                 feat.setAttribute("pipe_type", "lateral")
                 feat.setAttribute("status", "open")
                 feat.setAttribute("material", "PE")
-                feat.setAttribute("roughness", 130)
-                feat.setAttribute("diameter", 16)  # 毛管默认直径 16mm
+                feat.setAttribute("roughness", roughness)
+                feat.setAttribute("diameter", diameter)  # 毛管默认直径 16mm
                 feat.setAttribute("emitter_spacing", emitter_spacing)
                 feat.setAttribute("emitter_k", emitter_k)
                 feat.setAttribute("emitter_x", emitter_x)
+                if zone and layer.fields().lookupField("zone") >= 0:
+                    feat.setAttribute("zone", zone)
+                if zone_id is not None and layer.fields().lookupField("zone_id") >= 0:
+                    feat.setAttribute("zone_id", int(zone_id))
+                if origin and layer.fields().lookupField("origin") >= 0:
+                    feat.setAttribute("origin", origin)
                 if not layer.addFeature(feat):
                     raise RuntimeError(QApplication.translate("LateralGenerator", "写入毛管要素失败"))
                 count += 1
@@ -391,10 +527,11 @@ class LateralGenerator:
             raise
 
         layer.triggerRepaint()
-        msg = QApplication.translate("LateralGenerator", "已生成 {0} 条毛管").format(count)
-        if deleted:
-            msg += QApplication.translate("LateralGenerator", "（已清除 {0} 条旧毛管）").format(deleted)
-        self.iface.messageBar().pushMessage("aQuaDrip", msg, level=0, duration=5)
+        if not quiet:
+            msg = QApplication.translate("LateralGenerator", "已生成 {0} 条毛管").format(count)
+            if deleted:
+                msg += QApplication.translate("LateralGenerator", "（已清除 {0} 条旧毛管）").format(deleted)
+            self.iface.messageBar().pushMessage("aQuaDrip", msg, level=0, duration=5)
         return count
 
     def write_manual_lateral(self, field_feat, line_pts) -> int:
