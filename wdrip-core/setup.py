@@ -10,6 +10,7 @@ setup(
     license="GPL v3",
     packages=find_packages(where="."),
     package_dir={"": "."},
+    package_data={"wdrip.zoning": ["data/*.npz"]},
     python_requires=">=3.9",
     install_requires=[
         "wntr>=0.3.0",
