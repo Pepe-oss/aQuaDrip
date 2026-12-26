@@ -63,6 +63,12 @@ def build(staging: str):
         os.path.join(staging, "__init__.py"),
         os.path.join(staging, "wdrip", "network", "network.py"),
         os.path.join(staging, "wdrip", "simulation", "__init__.py"),
+        # 分区规划内核与随包分发的代理模型(缺了规划器会整体退回精确求解,须随包)
+        os.path.join(staging, "wdrip", "zoning", "planner.py"),
+        os.path.join(staging, "wdrip", "zoning", "routing.py"),
+        os.path.join(staging, "wdrip", "zoning", "data", "zone_surrogate.npz"),
+        os.path.join(staging, "tools", "zone_planner_writer.py"),
+        os.path.join(staging, "ui", "zone_planner_dialog.py"),
         os.path.join(staging, "i18n", "aquadrip_en_US.qm"),
     ]
     missing = [p for p in must_exist if not os.path.isfile(p)]

@@ -54,6 +54,11 @@
             <source>先在地图上选中 ≥1 个阀门（按住 Shift 多选），输入分区标签（如 一区/2/north），再点应用——选中阀门及其控制的所有下游管道统一为该分区，轮灌时同开。</source>
             <translation>First select ≥1 valve on the map (Shift for multi-select), enter a zone label (e.g. Zone1/2/north), then apply — the selected valves and all their downstream pipes become that zone, opened together during rotation.</translation>
         </message>
+        <message>
+            <location filename="../ui/zone_group_dialog.py" line="81" />
+            <source>关闭</source>
+            <translation>Close</translation>
+        </message>
     </context>
 
 <context>
@@ -497,6 +502,36 @@ Place a water source on the map first.</translation>
         <message>
             <source>复制当前项目（数据+模拟历史+工程文件）到新路径</source>
             <translation>Copy the current project (data + simulation history + project file) to a new path</translation>
+        </message>
+        <message>
+            <location filename="../aquadrip_plugin.py" line="92" />
+            <source>分区水力评估</source>
+            <translation>Zone Hydraulic Evaluation</translation>
+        </message>
+        <message>
+            <location filename="../aquadrip_plugin.py" line="814" />
+            <source>分区水力评估打开失败: {0}</source>
+            <translation>Failed to open Zone Hydraulic Evaluation: {0}</translation>
+        </message>
+        <message>
+            <location filename="../aquadrip_plugin.py" line="94" />
+            <source>分区规划</source>
+            <translation>Zone Planning</translation>
+        </message>
+        <message>
+            <location filename="../aquadrip_plugin.py" line="798" />
+            <source>分区规划打开失败: {0}</source>
+            <translation>Failed to open Zone Planning: {0}</translation>
+        </message>
+        <message>
+            <location filename="../aquadrip_plugin.py" line="93" />
+            <source>对选中的分区多边形做只读水力评估：最小进口水头、流量帽、CU</source>
+            <translation>Read-only hydraulic evaluation of the selected zone polygons: minimum inlet head, flow cap, CU</translation>
+        </message>
+        <message>
+            <location filename="../aquadrip_plugin.py" line="95" />
+            <source>按优先度自动规划轮灌分区：分区多边形、行向、进水口、分区阀门与树状主管</source>
+            <translation>Plan rotation zones automatically from a priority map: zone polygons, row directions, inlets, zone valves and the tree mainline</translation>
         </message>
     </context>
     <context>
@@ -1011,6 +1046,21 @@ Place a water source on the map first.</translation>
             <source>（已清除 {0} 条旧毛管）</source>
             <translation>({0} old laterals removed)</translation>
         </message>
+        <message>
+            <location filename="../tools/lateral_generator.py" line="223" />
+            <source>分区 {0} 的毛管间距必须大于 0</source>
+            <translation>Lateral spacing of zone {0} must be greater than 0</translation>
+        </message>
+        <message>
+            <location filename="../tools/lateral_generator.py" line="245" />
+            <source>已为 {0} 个分区生成 {1} 条毛管</source>
+            <translation>Generated {1} laterals for {0} zones</translation>
+        </message>
+        <message>
+            <location filename="../tools/lateral_generator.py" line="250" />
+            <source>注意：分区为凹形，{0} 个毛管分段被省略（每行仅保留最长段）</source>
+            <translation>Note: the zone is concave; {0} lateral segments were omitted (only the longest segment per row is kept)</translation>
+        </message>
     </context>
     <context>
         <name>LayerSetup</name>
@@ -1228,6 +1278,61 @@ Place a water source on the map first.</translation>
             <location filename="../tools/layer_setup.py" line="225" />
             <source>管道节点</source>
             <translation>Pipe junction</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="493" />
+            <source>  {0} 补字段: {1}</source>
+            <translation>  {0}: added field {1}</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="269" />
+            <source>分区规划器</source>
+            <translation>Zone planner</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="265" />
+            <source>底边进水</source>
+            <translation>Bottom-edge inlet</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="191" />
+            <source>开关阀 GATE</source>
+            <translation>Gate valve (GATE)</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="269" />
+            <source>手动</source>
+            <translation>Manual</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="268" />
+            <source>水头不足</source>
+            <translation>Short of head</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="268" />
+            <source>满足</source>
+            <translation>Meets</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="264" />
+            <source>端部进水（东）</source>
+            <translation>End inlet (east)</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="263" />
+            <source>端部进水（西）</source>
+            <translation>End inlet (west)</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="468" />
+            <source>补建图层 {0}（srs_id={1}）</source>
+            <translation>Created missing layer {0} (srs_id={1})</translation>
+        </message>
+        <message>
+            <location filename="../tools/layer_setup.py" line="266" />
+            <source>顶边进水</source>
+            <translation>Top-edge inlet</translation>
         </message>
     </context>
     <context>
@@ -1562,6 +1667,16 @@ Commit changes and continue?</translation>
         <message>
             <source>项目已另存为: {0}（图层 {1} 个，模拟历史 {2} 条）</source>
             <translation>Project saved as: {0} ({1} layers, {2} history records)</translation>
+        </message>
+        <message>
+            <location filename="../tools/project_io.py" line="120" />
+            <source>图层迁移失败（不影响已加载图层）：{0}</source>
+            <translation>Layer migration failed (loaded layers are unaffected): {0}</translation>
+        </message>
+        <message>
+            <location filename="../tools/project_io.py" line="115" />
+            <source>已为老项目补建 / 更新图层：{0}</source>
+            <translation>Layers created / updated for the older project: {0}</translation>
         </message>
     </context>
     <context>
@@ -1944,6 +2059,51 @@ Commit changes and continue?</translation>
             <location filename="../ui/property_dialog.py" line="104" />
             <source>毛管</source>
             <translation>Lateral</translation>
+        </message>
+        <message>
+            <location filename="../ui/property_dialog.py" line="52" />
+            <source>优先度类</source>
+            <translation>Priority class</translation>
+        </message>
+        <message>
+            <location filename="../ui/property_dialog.py" line="88" />
+            <source>分区属性</source>
+            <translation>Zone Properties</translation>
+        </message>
+        <message>
+            <location filename="../ui/property_dialog.py" line="55" />
+            <source>支管内径 (mm)</source>
+            <translation>Submain inner diameter (mm)</translation>
+        </message>
+        <message>
+            <location filename="../ui/property_dialog.py" line="56" />
+            <source>来源</source>
+            <translation>Origin</translation>
+        </message>
+        <message>
+            <location filename="../ui/property_dialog.py" line="54" />
+            <source>毛管内径 (mm)</source>
+            <translation>Lateral inner diameter (mm)</translation>
+        </message>
+        <message>
+            <location filename="../ui/property_dialog.py" line="55" />
+            <source>水源满足</source>
+            <translation>Meets source head</translation>
+        </message>
+        <message>
+            <location filename="../ui/property_dialog.py" line="53" />
+            <source>行向角θ (°)</source>
+            <translation>Row direction θ (°)</translation>
+        </message>
+        <message>
+            <location filename="../ui/property_dialog.py" line="53" />
+            <source>进水口</source>
+            <translation>Inlet</translation>
+        </message>
+        <message>
+            <location filename="../ui/property_dialog.py" line="54" />
+            <source>进水口模式</source>
+            <translation>Inlet mode</translation>
         </message>
     </context>
     <context>
@@ -2366,6 +2526,11 @@ Commit changes and continue?</translation>
             <source>可视化: {0}  CU={1:.1f}%  DU={2:.1f}%</source>
             <translation>Visualize: {0}  CU={1:.1f}%  DU={2:.1f}%</translation>
         </message>
+        <message>
+            <location filename="../tools/visualize.py" line="87" />
+            <source>记录中没有可导出的节点数据</source>
+            <translation>The record contains no node data to export</translation>
+        </message>
     </context>
     <context>
         <name>VisualizeDialog</name>
@@ -2588,6 +2753,868 @@ This cannot be undone!</translation>
         <message>
             <source>分区 {0}: {1} 个阀门（{2} 条管道，轮灌时同开）</source>
             <translation>Zone {0}: {1} valves ({2} pipes, opened together during rotation)</translation>
+        </message>
+    </context>
+    <context>
+        <name>ZoneEvaluateDialog</name>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="113" />
+            <source>0 = 不算</source>
+            <translation>0 = skip</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="65" />
+            <source>aQuaDrip 分区水力评估</source>
+            <translation>aQuaDrip Zone Hydraulic Evaluation</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="75" />
+            <source>↻ 重新读取选中要素</source>
+            <translation>↻ Reload selected features</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="125" />
+            <source>▶ 开始评估</source>
+            <translation>▶ Run Evaluation</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="129" />
+            <source>✕ 取消</source>
+            <translation>✕ Cancel</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="106" />
+            <source>与水源水头比较</source>
+            <translation>Compare with source head</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="161" />
+            <source>保存 CSV</source>
+            <translation>Save CSV</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="379" />
+            <source>保存失败：{0}</source>
+            <translation>Failed to save: {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="371" />
+            <source>保存评估结果</source>
+            <translation>Save evaluation results</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="170" />
+            <source>关闭</source>
+            <translation>Close</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="315" />
+            <source>凸</source>
+            <translation>Convex</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="315" />
+            <source>凸包</source>
+            <translation>Convex hull</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="112" />
+            <source>分区流量帽 (L/h)</source>
+            <translation>Zone flow cap (L/h)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="200" />
+            <source>图层「{0}」：已选中 {1} 个多边形</source>
+            <translation>Layer "{0}": {1} polygons selected</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="165" />
+            <source>在地图上显示</source>
+            <translation>Show on map</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="304" />
+            <source>失败：{0}</source>
+            <translation>Failed: {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="250" />
+            <source>完成：{0} 个分区，{1} 个水头不足</source>
+            <translation>Done: {0} zones, {1} short of head</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="382" />
+            <source>已保存 {0} 行到 {1}</source>
+            <translation>Saved {0} rows to {1}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="257" />
+            <source>已停止</source>
+            <translation>Stopped</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="349" />
+            <source>截尾：二分上界处仍达不到最低压力</source>
+            <translation>Censored: minimum pressure not reached at the bisection upper bound</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="101" />
+            <source>支管内径 (mm)</source>
+            <translation>Submain inner diameter (mm)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="306" />
+            <source>无可行进口（覆盖率不足或水头不够）</source>
+            <translation>No feasible inlet (coverage too low or head insufficient)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="390" />
+            <source>显示失败：{0}</source>
+            <translation>Failed to show: {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="353" />
+            <source>最优</source>
+            <translation>Best</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="102" />
+            <source>最低滴头压力 (m)</source>
+            <translation>Minimum emitter pressure (m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="308" />
+            <source>未与水源比较</source>
+            <translation>Not compared with source</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="274" />
+            <source>正在取消…</source>
+            <translation>Cancelling…</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="289" />
+            <source>正在取消…请稍候</source>
+            <translation>Cancelling… please wait</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="99" />
+            <source>毛管内径 (mm)</source>
+            <translation>Lateral inner diameter (mm)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="95" />
+            <source>毛管间距 (m)</source>
+            <translation>Lateral spacing (m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="312" />
+            <source>水头不足（需 {0} m）</source>
+            <translation>Head short (needs {0} m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="111" />
+            <source>水源水头 (m)</source>
+            <translation>Source head (m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="98" />
+            <source>流态指数 x</source>
+            <translation>Flow exponent x</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="310" />
+            <source>满足</source>
+            <translation>Meets</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="97" />
+            <source>滴头系数 k (L/h·m⁻ˣ)</source>
+            <translation>Emitter coefficient k (L/h·m⁻ˣ)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="96" />
+            <source>滴头间距 (m)</source>
+            <translation>Emitter spacing (m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="80" />
+            <source>滴灌规格与评估条件</source>
+            <translation>Drip specifications and evaluation conditions</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="100" />
+            <source>糙率 C</source>
+            <translation>Roughness C</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="351" />
+            <source>覆盖率低于 {0}</source>
+            <translation>Coverage below {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="225" />
+            <source>评估中…</source>
+            <translation>Evaluating…</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="258" />
+            <source>评估已取消</source>
+            <translation>Evaluation cancelled</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="195" />
+            <source>请先在图层面板选中多边形图层和要素（可多选）</source>
+            <translation>Select a polygon layer and features in the Layers panel first (multi-select allowed)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="72" />
+            <source>请先在地图上选中要评估的多边形</source>
+            <translation>Select the polygons to evaluate on the map first</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_evaluate_dialog.py" line="117" />
+            <source>逐进口候选精确求解（平地、Hazen-Williams）。非凸多边形按凸包评估；毛管按南北向、支管按东西向理解。本工具不修改项目数据。</source>
+            <translation>Exact solution for every inlet candidate (level field, Hazen-Williams). Non-convex polygons are evaluated by their convex hull; laterals are taken as north–south and the submain as east–west. This tool does not modify project data.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ZoneEvaluator</name>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="294" />
+            <source>分区水力评估</source>
+            <translation>Zone Hydraulic Evaluation</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="179" />
+            <source>多边形 {0}</source>
+            <translation>Polygon {0}</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="274" />
+            <source>已跳过 {0} 个无有效面的要素：{1}</source>
+            <translation>Skipped {0} features without a valid area: {1}</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="236" />
+            <source>当前活动图层不是多边形图层（请选中田块 / 分区 / 任意多边形层）</source>
+            <translation>The active layer is not a polygon layer (select the field / zones / any polygon layer)</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="332" />
+            <source>无可行进口</source>
+            <translation>No feasible inlet</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="331" />
+            <source>水头不足</source>
+            <translation>Short of head</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="330" />
+            <source>满足水源水头</source>
+            <translation>Meets source head</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="79" />
+            <source>评估参数非法：</source>
+            <translation>Invalid evaluation parameters: </translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="333" />
+            <source>评估失败</source>
+            <translation>Evaluation failed</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="393" />
+            <source>评估已取消</source>
+            <translation>Evaluation cancelled</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="232" />
+            <source>请先在图层面板选中多边形图层和要素</source>
+            <translation>Select a polygon layer and features in the Layers panel first</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="241" />
+            <source>请先在地图上选中要评估的多边形（可多选）</source>
+            <translation>Select the polygons to evaluate on the map first (multi-select allowed)</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_evaluate.py" line="278" />
+            <source>选中的要素中没有可评估的多边形</source>
+            <translation>None of the selected features has an evaluable polygon</translation>
+        </message>
+    </context>
+    <context>
+        <name>ZonePlanWriter</name>
+        <message>
+            <location filename="../tools/zone_planner_writer.py" line="245" />
+            <source>写入 {0} 失败</source>
+            <translation>Failed to write {0}</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_writer.py" line="67" />
+            <source>未找到图层 {0}，请先初始化 / 打开 aQuaDrip 项目</source>
+            <translation>Layer {0} not found; initialize / open an aQuaDrip project first</translation>
+        </message>
+    </context>
+    <context>
+        <name>ZonePlannerDialog</name>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="621" />
+            <source>&lt;span style='color:#c62828'&gt;⚠ {0} 条主管边绕不开相邻分区的支管 / 阀门，落图时会跳过——这些进水口需要手动接主管&lt;/span&gt;</source>
+            <translation>&lt;span style='color:#c62828'&gt;⚠ {0} mainline edges cannot get past neighbouring zone submains / valves and will be skipped when writing — connect these inlets to the mainline manually&lt;/span&gt;</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="629" />
+            <source>&lt;span style='color:#c62828'&gt;⚠ 覆盖率偏低（{0:.1%}）：{1} 个域没有可行的切分，试试更小的面积帽或不同的行向步长&lt;/span&gt;</source>
+            <translation>&lt;span style='color:#c62828'&gt;⚠ Low coverage ({0:.1%}): {1} domains have no feasible split; try a smaller area cap or a different row direction step&lt;/span&gt;</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="71" />
+            <source>aQuaDrip 分区规划</source>
+            <translation>aQuaDrip Zone Planning</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="600" />
+            <source>{0} 个域，{1} 个分区，覆盖率 {2:.1%}</source>
+            <translation>{0} domains, {1} zones, coverage {2:.1%}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="709" />
+            <source>{0} 条主管边绕不开相邻分区的支管 / 阀门，未写入；请手动把这些进水口接到主管上</source>
+            <translation>{0} mainline edges could not get past neighbouring zone submains / valves and were not written; connect these inlets to the mainline manually</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="142" />
+            <source>↻ 重新读取</source>
+            <translation>↻ Reload</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="84" />
+            <source>▶ 开始规划</source>
+            <translation>▶ Run Planning</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="117" />
+            <source>✎ 写入项目图层</source>
+            <translation>✎ Write to Project Layers</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="88" />
+            <source>✕ 取消</source>
+            <translation>✕ Cancel</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="596" />
+            <source>　精确复核 {0} 区：MAE {1:.2f} m，最大 {2:.2f} m</source>
+            <translation>　Exact verification of {0} zones: MAE {1:.2f} m, max {2:.2f} m</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="261" />
+            <source>不设计主管（仅分区）</source>
+            <translation>No mainline (zones only)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="664" />
+            <source>不足</source>
+            <translation>Short</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="122" />
+            <source>为选中分区生成毛管</source>
+            <translation>Generate Laterals for Selected Zones</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="611" />
+            <source>代理</source>
+            <translation>Surrogate</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="251" />
+            <source>代理 + 精确复核（推荐）</source>
+            <translation>Surrogate + exact verification (recommended)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="252" />
+            <source>代理 + 部分精确</source>
+            <translation>Surrogate + partial exact</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="147" />
+            <source>优先度:</source>
+            <translation>Priority:</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="464" />
+            <source>优先度多边形图层 / 字段无效</source>
+            <translation>Invalid priority polygon layer / field</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="459" />
+            <source>优先度栅格图层已不存在</source>
+            <translation>The priority raster layer no longer exists</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="612" />
+            <source>全精确</source>
+            <translation>Fully exact</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="253" />
+            <source>全精确（慢）</source>
+            <translation>Fully exact (slow)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="128" />
+            <source>关闭</source>
+            <translation>Close</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="625" />
+            <source>其中 {0} 个小于 0.13 ha 的小分区已用精确求解</source>
+            <translation>{0} small zones below 0.13 ha were solved exactly</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="694" />
+            <source>写入失败：{0}</source>
+            <translation>Write failed: {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="273" />
+            <source>写入选项</source>
+            <translation>Write options</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="276" />
+            <source>分区图层 aqd_zones</source>
+            <translation>Zone layer aqd_zones</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="702" />
+            <source>分区规划已写入图层（{0} 个分区）。下一步：为分区生成毛管 → 生成交叉节点 → 运行模拟 / 轮灌。</source>
+            <translation>The zone plan has been written to the layers ({0} zones). Next: generate laterals for the zones → generate junction nodes → run a simulation / rotation.</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="159" />
+            <source>分析分辨率:</source>
+            <translation>Analysis resolution:</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="226" />
+            <source>区数最少</source>
+            <translation>Minimize zone count</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="150" />
+            <source>多边形图层用作优先度时，取整数字段作类标签</source>
+            <translation>When a polygon layer is used as priority, an integer field provides the class labels</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="319" />
+            <source>多边形：{0}</source>
+            <translation>Polygon: {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="635" />
+            <source>完成：{0} 个分区，所需水头 {1:.2f} m</source>
+            <translation>Done: {0} zones, required head {1:.2f} m</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="102" />
+            <source>尚未规划。选择输入后点「开始规划」。</source>
+            <translation>No plan yet. Choose the inputs and click "Run Planning".</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="544" />
+            <source>已停止</source>
+            <translation>Stopped</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="698" />
+            <source>已写入：分区 {0} / 阀门 {1} / 管道 {2}</source>
+            <translation>Written: {0} zones / {1} valves / {2} pipes</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="734" />
+            <source>所选分区尚未写入图层，请先点「写入项目图层」</source>
+            <translation>The selected zones have not been written yet; click "Write to Project Layers" first</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="446" />
+            <source>所选田块没有有效多边形</source>
+            <translation>The selected field has no valid polygon</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="603" />
+            <source>所需水源水头：&lt;b&gt;{0:.2f} m&lt;/b&gt;（规划口径 {1:.2f} m；水源 {2:.1f} m）　水头不足的分区：&lt;b&gt;{3}&lt;/b&gt;</source>
+            <translation>Required source head: &lt;b&gt;{0:.2f} m&lt;/b&gt; (plan estimate {1:.2f} m; source {2:.1f} m)　Zones short of head: &lt;b&gt;{3}&lt;/b&gt;</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="220" />
+            <source>按优先度连通块分域</source>
+            <translation>Domain per priority connected component</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="233" />
+            <source>按设计流量自动</source>
+            <translation>Automatic from design flow</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="278" />
+            <source>支管 / 竖引水管</source>
+            <translation>Submains / risers</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="206" />
+            <source>支管内径 (mm)</source>
+            <translation>Submain inner diameter (mm)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="313" />
+            <source>无（全区均匀，一个优先度类）</source>
+            <translation>None (uniform, a single priority class)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="284" />
+            <source>替换上次规划结果</source>
+            <translation>Replace the previous plan</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="207" />
+            <source>最低滴头压力 (m)</source>
+            <translation>Minimum emitter pressure (m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="474" />
+            <source>未找到 aqd_nodes 图层，请先初始化图层</source>
+            <translation>Layer aqd_nodes not found; initialize the layers first</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="726" />
+            <source>未找到 aqd_zones 图层，请先写入项目图层</source>
+            <translation>Layer aqd_zones not found; write the plan to the project layers first</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="633" />
+            <source>未覆盖域：{0}</source>
+            <translation>Uncovered domains: {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="315" />
+            <source>栅格：{0}</source>
+            <translation>Raster: {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="279" />
+            <source>树状主管</source>
+            <translation>Tree mainline</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="617" />
+            <source>树状主管 {0:,.0f} m：{1} 条边，其中 {2} 条绕开分区支管 / 阀门布线（长度与造价按布线后的实际走向）</source>
+            <translation>Tree mainline {0:,.0f} m: {1} edges, {2} of them routed around zone submains / valves (length and cost follow the routed path)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="259" />
+            <source>树状主管（最低造价）</source>
+            <translation>Tree mainline (lowest cost)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="260" />
+            <source>树状主管（贪心选径）</source>
+            <translation>Tree mainline (greedy diameters)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="551" />
+            <source>正在取消…</source>
+            <translation>Cancelling…</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="565" />
+            <source>正在取消…请稍候</source>
+            <translation>Cancelling… please wait</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="204" />
+            <source>毛管内径 (mm)</source>
+            <translation>Lateral inner diameter (mm)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="200" />
+            <source>毛管间距 (m)</source>
+            <translation>Lateral spacing (m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="332" />
+            <source>水源 #{0}（水头 {1} m）</source>
+            <translation>Source #{0} (head {1} m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="163" />
+            <source>水源 (aqd_nodes):</source>
+            <translation>Source (aqd_nodes):</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="166" />
+            <source>水源水头 (m)</source>
+            <translation>Source head (m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="479" />
+            <source>水源水头无效</source>
+            <translation>Invalid source head</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="249" />
+            <source>求解:</source>
+            <translation>Solver:</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="610" />
+            <source>求解：{0}（查询 {1} 次 / 候选 {2} 个，{3:.0f} s）</source>
+            <translation>Solver: {0} ({1} queries / {2} candidates, {3:.0f} s)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="203" />
+            <source>流态指数 x</source>
+            <translation>Flow exponent x</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="664" />
+            <source>满足</source>
+            <translation>Meets</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="202" />
+            <source>滴头系数 k (L/h·m⁻ˣ)</source>
+            <translation>Emitter coefficient k (L/h·m⁻ˣ)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="201" />
+            <source>滴头间距 (m)</source>
+            <translation>Emitter spacing (m)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="187" />
+            <source>滴灌规格</source>
+            <translation>Drip specifications</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="742" />
+            <source>生成毛管失败：{0}</source>
+            <translation>Failed to generate laterals: {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="303" />
+            <source>田块 #{0}</source>
+            <translation>Field #{0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="140" />
+            <source>田块 (aqd_fields):</source>
+            <translation>Field (aqd_fields):</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="222" />
+            <source>碎片吸收入最近域</source>
+            <translation>Absorb fragments into the nearest domain</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="586" />
+            <source>类 {0}: {1} 区 / {2:.1f} 亩</source>
+            <translation>Class {0}: {1} zones / {2:.1f} mu</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="205" />
+            <source>糙率 C</source>
+            <translation>Roughness C</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="602" />
+            <source>行向 θ（各域）：{0}</source>
+            <translation>Row direction θ (per domain): {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="243" />
+            <source>行向步长 (°):</source>
+            <translation>Row direction step (°):</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="514" />
+            <source>规划中…</source>
+            <translation>Planning…</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="255" />
+            <source>规划后逐区精确复核</source>
+            <translation>Exact verification of each zone after planning</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="600" />
+            <source>规划完成</source>
+            <translation>Planning complete</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="545" />
+            <source>规划已取消</source>
+            <translation>Planning cancelled</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="218" />
+            <source>规划条件</source>
+            <translation>Planning conditions</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="411" />
+            <source>规格超出代理适用域，将改用精确求解（较慢）：{0}</source>
+            <translation>Specifications are outside the surrogate domain; the exact solver will be used (slower): {0}</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="172" />
+            <source>设计流量 (m³/h)</source>
+            <translation>Design flow (m³/h)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="721" />
+            <source>请先在结果表里选中要生成毛管的分区（可多选）</source>
+            <translation>Select the zones to generate laterals for in the result table first (multi-select allowed)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="137" />
+            <source>输入</source>
+            <translation>Inputs</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="277" />
+            <source>进水口节点 + 分区阀门 (GATE)</source>
+            <translation>Inlet nodes + zone valves (GATE)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="224" />
+            <source>逐域独立选行向</source>
+            <translation>Choose row direction per domain</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="606" />
+            <source>造价：主管 {0:,.0f}　支管 {1:,.0f}　毛管 {2:,.0f}　阀门 {3:,.0f}　合计 {4:,.0f} 元</source>
+            <translation>Cost: mainline {0:,.0f}　submains {1:,.0f}　laterals {2:,.0f}　valves {3:,.0f}　total {4:,.0f} CNY</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="123" />
+            <source>需要分区已写入 aqd_zones 图层</source>
+            <translation>The zones must already be written to the aqd_zones layer</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="231" />
+            <source>面积帽 (亩):</source>
+            <translation>Area cap (mu):</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="442" />
+            <source>项目中没有田块图层或田块要素（aqd_fields）</source>
+            <translation>No field layer or field feature in the project (aqd_fields)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="685" />
+            <source>项目里已有 {0} 条管道 / {1} 个阀门不是规划器生成的。
+
+规划写入的支管 / 主管可能与它们重叠。仍要写入吗？</source>
+            <translation>The project already contains {0} pipes / {1} valves not created by the planner.
+
+The submains / mainline written by the planner may overlap them. Write anyway?</translation>
+        </message>
+    </context>
+    <context>
+        <name>ZonePlannerIO</name>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="208" />
+            <source>优先度图层与田块没有重叠：没有任何格元取到类标签（&gt; 0）</source>
+            <translation>The priority layer does not overlap the field: no cell received a class label (&gt; 0)</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="179" />
+            <source>优先度图层中没有多边形</source>
+            <translation>The priority layer contains no polygons</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="165" />
+            <source>优先度图层没有字段「{0}」</source>
+            <translation>The priority layer has no field "{0}"</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="205" />
+            <source>优先度数组形状与分析网格不一致</source>
+            <translation>Priority array shape does not match the analysis grid</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="152" />
+            <source>优先度栅格没有第 {0} 波段</source>
+            <translation>The priority raster has no band {0}</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="42" />
+            <source>分析分辨率须在 (0, 100] m 内</source>
+            <translation>Analysis resolution must be within (0, 100] m</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="53" />
+            <source>分析网格过大（{0} × {1} 格），请调大分析分辨率</source>
+            <translation>Analysis grid too large ({0} × {1} cells); increase the analysis resolution</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="221" />
+            <source>未找到 aqd_nodes 图层，请先初始化图层</source>
+            <translation>Layer aqd_nodes not found; initialize the layers first</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="197" />
+            <source>栅格化优先度多边形</source>
+            <translation>Rasterizing priority polygons</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="118" />
+            <source>栅格重采样不可用，且格元数（{0}）超过逐格采样上限；请调大分析分辨率</source>
+            <translation>Raster resampling unavailable and the cell count ({0}) exceeds the per-cell sampling limit; increase the analysis resolution</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="40" />
+            <source>田块几何为空</source>
+            <translation>Field geometry is empty</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="47" />
+            <source>田块几何无效，无法建立分析网格</source>
+            <translation>Invalid field geometry; cannot build the analysis grid</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="78" />
+            <source>田块太小，分析分辨率下没有任何格元</source>
+            <translation>The field is too small; no cells at this analysis resolution</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="132" />
+            <source>采样优先度栅格</source>
+            <translation>Sampling priority raster</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_io.py" line="225" />
+            <source>项目中没有水源节点，请先添加水源</source>
+            <translation>No source node in the project; add a source first</translation>
+        </message>
+    </context>
+    <context>
+        <name>ZonePlannerWorker</name>
+        <message>
+            <location filename="../tools/zone_planner_worker.py" line="70" />
+            <source>规划已取消</source>
+            <translation>Planning cancelled</translation>
+        </message>
+        <message>
+            <location filename="../tools/zone_planner_worker.py" line="66" />
+            <source>设计树状主管…</source>
+            <translation>Designing the tree mainline…</translation>
         </message>
     </context>
 </TS>

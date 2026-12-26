@@ -15,6 +15,9 @@ An intelligent drip irrigation design & fertigation analysis platform built on Q
 | QGIS ≥ 3.28 | LTR 或更新版本 / LTR or newer |
 | Python 依赖 `wntr` | 水力模拟引擎 / hydraulic engine(QGIS 自带 numpy/pandas,只需补装 wntr) |
 
+「分区规划」「分区水力评估」只用到 QGIS 自带的 numpy / scipy(随包带一个 0.5 MB 的代理模型),不需要额外依赖。
+/ Zone Planning and Zone Hydraulic Evaluation only need the numpy / scipy bundled with QGIS.
+
 ### 方式一:ZIP 安装(推荐普通用户)/ Install from ZIP
 
 1. **下载**:从 GitHub `Releases` 页面下载最新的 `aquadrip-<版本>.zip`
@@ -75,11 +78,12 @@ python scripts/make_zip.py
 翻译源文件位于 `aquadrip-plugin/i18n/`(`.ts` 为源,`.qm` 为编译产物,二者均随插件分发)。更新翻译流程:
 
 ```bash
-# 1. 重新提取字符串(改了 UI 文案后)
-python -m PyQt5.pylupdate_main <插件 py 文件...> -ts aquadrip-plugin/i18n/aquadrip_en_US.ts
-# 2. 编辑 .ts 中的 <translation>
-# 3. 编译
-lrelease aquadrip-plugin/i18n/aquadrip_en_US.ts
+# 1. 找出缺译的字符串(QGIS 自带的 pylupdate 只认字面量 QApplication.translate("Ctx", "…"),
+#    各模块经 _tr("…") 包装的字符串它看不到;这个脚本两种都收,--insert 按现有排版补进 .ts)
+python scripts/i18n_check.py --insert
+# 2. 填写 .ts 里的 <translation>,去掉 type="unfinished"
+# 3. 编译 .qm:有 Qt 工具链用 lrelease;没有就用仓库里的纯 Python 编译器(输出格式相同,--check 逐条回读自检)
+python scripts/compile_qm.py aquadrip-plugin/i18n/aquadrip_en_US.ts --check
 ```
 
 ## 项目结构
@@ -97,16 +101,18 @@ aQuaDrip/
 │   │   ├── io/          # 数据导入导出
 │   │   ├── emitter_db/  # 滴头参数库
 │   │   ├── optimizer/   # 优化器（V3+）
-│   │   └── settings/    # 配置管理
+│   │   ├── settings/    # 配置管理
+│   │   └── zoning/      # 分区规划内核（求解器、代理模型、规划器、树状主管、避让布线）
 │   └── setup.py
 ├── aquadrip-plugin/     # QGIS 插件
 ├── docs/                # 文档
+├── scripts/             # 打包 / 翻译维护脚本
 └── examples/            # 示例数据
 ```
 
 ## 开发状态
 
-- 版本：0.2.0 — 核心工作流（设计 → 模拟 → 校准 → 轮灌）已可用
+- 版本：0.3.0 — 核心工作流（设计 → 模拟 → 校准 → 轮灌）已可用；新增**分区规划**（按优先度栅格自动规划轮灌分区，落图分区多边形 / 行向 / 进水口 / 分区阀门 / 支管 / 树状主管）与**分区水力评估**，详见 [v0.3.0 发布说明](docs/RELEASE_NOTES_v0.3.0.md)
 - 详细规划见：`DEVELOPMENT_PLAN.md`
 
 ## 许可 / License
