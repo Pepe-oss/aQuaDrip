@@ -102,6 +102,24 @@ def load_layers(iface) -> bool:
         project.addMapLayer(layer)
         loaded += 1
 
+    # 老项目迁移：补建缺失的标准图层（如 aqd_zones）与新字段
+    try:
+        from .layer_setup import ensure_project_layers
+        ensured = ensure_project_layers(iface, path)
+        extra = [k for k in ensured if k not in SIGNATURE_LAYERS
+                 and k != "aqd_obs_points" and ensured[k] is not None]
+        if extra:
+            loaded += len(extra)
+            iface.messageBar().pushMessage(
+                "aQuaDrip",
+                QApplication.translate("ProjectIo", "已为老项目补建 / 更新图层：{0}").format(", ".join(extra)),
+                level=0, duration=6)
+    except Exception as e:
+        iface.messageBar().pushMessage(
+            "aQuaDrip",
+            QApplication.translate("ProjectIo", "图层迁移失败（不影响已加载图层）：{0}").format(e),
+            level=1, duration=8)
+
     # 设置项目 CRS 与 GPKG 一致（避免"无坐标系"显示问题）
     if gpkg_crs and gpkg_crs.isValid():
         project.setCrs(gpkg_crs)
@@ -143,8 +161,8 @@ def _read_gpkg_crs(path: str):
     return None
 
 
-# 另存为时随迁的数据图层（签名层 + 观测点）
-_ALL_AQD_LAYERS = SIGNATURE_LAYERS + ["aqd_obs_points"]
+# 另存为时随迁的数据图层（签名层 + 观测点 + 规划分区）
+_ALL_AQD_LAYERS = SIGNATURE_LAYERS + ["aqd_obs_points", "aqd_zones"]
 
 
 def save_project_as(iface) -> bool:

@@ -14,10 +14,11 @@ from qgis.core import (
     QgsDefaultValue, QgsSnappingConfig, QgsMessageLog,
     QgsCoordinateReferenceSystem,
 )
-from qgis.PyQt.QtCore import QMetaType
+from qgis.PyQt.QtCore import QMetaType, QVariant
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 from qgis.PyQt.QtWidgets import QApplication
+from qgis.core import QgsField
 
 # ── 字段创建辅助 ──
 
@@ -44,6 +45,17 @@ SQL_TYPE_MAP = {
     QMetaType.Double: "REAL",
     QMetaType.Int: "INTEGER",
 }
+
+QVARIANT_BY_SQL = {"TEXT": QVariant.String, "REAL": QVariant.Double,
+                   "INTEGER": QVariant.Int}
+
+
+def make_field(defn: dict) -> QgsField:
+    """由字段定义建 QgsField（兼容 QGIS 3.28 的 QVariant 重载与 3.38+ 的 QMetaType 重载）"""
+    try:
+        return QgsField(defn["name"], defn["type"])
+    except TypeError:
+        return QgsField(defn["name"], QVARIANT_BY_SQL[defn["sql"]])
 
 
 # ── 图层字段定义 ──
@@ -104,6 +116,7 @@ FIELD_DEFS = {
             _double_field("velocity"),
             _double_field("max_pressure"),
             _text_field("pressure_status", 12),
+            _text_field("origin", 20),      # 来源：planner = 分区规划器写入
         ],
         "value_maps": {
             "pipe_type": { QApplication.translate("LayerSetup", "干管"): "mainline", QApplication.translate("LayerSetup", "支管"): "submain", QApplication.translate("LayerSetup", "毛管"): "lateral"},
@@ -165,6 +178,7 @@ FIELD_DEFS = {
             _text_field("to_node", 50),
             _double_field("flow"),
             _double_field("velocity"),
+            _text_field("origin", 20),      # 来源：planner = 分区规划器写入
         ],
         "svg_line": "valve.svg",
         "value_maps": {
@@ -172,9 +186,9 @@ FIELD_DEFS = {
             # - PRV 减压阀：地形高差大时保护下游毛管
             # - FCV 流量控制阀：轮灌分区限流
             # - PSV 持压阀：维持上游压力
-            # GATE/SOLENOID/CHECK 等无需单独阀门图层
-            # （全开=普通管道，关闭=管道 status=closed）
-            "valve_type": { QApplication.translate("LayerSetup", "减压阀 PRV"): "PRV", QApplication.translate("LayerSetup", "流量控制阀 FCV"): "FCV", QApplication.translate("LayerSetup", "持压阀 PSV"): "PSV"},
+            # GATE 开关阀：分区阀门（一区一阀），开启 = 畅通短管、关闭 = 关断，
+            # 无方向约束、无需设定值
+            "valve_type": { QApplication.translate("LayerSetup", "减压阀 PRV"): "PRV", QApplication.translate("LayerSetup", "流量控制阀 FCV"): "FCV", QApplication.translate("LayerSetup", "持压阀 PSV"): "PSV", QApplication.translate("LayerSetup", "开关阀 GATE"): "GATE"},
             "status": { QApplication.translate("LayerSetup", "开启"): "open", QApplication.translate("LayerSetup", "关闭"): "closed"},
         },
         "defaults": {
@@ -196,6 +210,7 @@ FIELD_DEFS = {
             _double_field("fertilizer_concentration"),
             _double_field("elevation"),
             _double_field("pressure"),
+            _text_field("origin", 20),      # 来源：planner = 分区规划器写入
         ],
         "value_maps": {
             "node_type": { QApplication.translate("LayerSetup", "水源"): "source", QApplication.translate("LayerSetup", "施肥罐"): "fertilizer", QApplication.translate("LayerSetup", "主管节点"): "main_junction", QApplication.translate("LayerSetup", "支管节点"): "sub_junction", QApplication.translate("LayerSetup", "毛管节点"): "lateral_junction", QApplication.translate("LayerSetup", "连接点"): "junction"},
@@ -206,6 +221,54 @@ FIELD_DEFS = {
             "head": "20",
             "elevation": "0",
         },
+    },
+    "aqd_zones": {
+        # 分区规划器的规划结果（每个轮灌分区一个多边形）；也可手动绘制后
+        # 用「分区水力评估」或「按分区生成毛管」
+        "name": "Zones",
+        "geom": "Polygon",
+        "fields": [
+            _text_field("zone_id", 20),          # 分区标签（Z001…，与阀门/管道 zone 一致）
+            _text_field("zone", 20),
+            _int_field("domain"),                # 所属优先度域
+            _int_field("priority"),              # 优先度类标签
+            _double_field("theta"),              # 行向角 θ（规划器旋转系，°）
+            _double_field("row_direction"),      # 毛管方向角（自东逆时针，°）
+            _text_field("inlet", 20),            # 进口候选 id
+            _text_field("inlet_mode", 20),
+            _double_field("h_lo"),               # 最小进口水头（规划口径，m）
+            _double_field("h_lo_exact"),         # 精确复核值（m）
+            _double_field("h_cap"),              # 流量帽水头（m）
+            _double_field("eta"),                # 覆盖率
+            _double_field("q_lph"),              # 分区流量（L/h）
+            _double_field("cu"),                 # 区级 CU（%）
+            _double_field("area_m2"),
+            _double_field("impurity"),           # 域内不纯度
+            _int_field("feasible"),              # 1 = 水源水头满足
+            _double_field("h_eff_need"),         # 所需水源水头（m）
+            _int_field("n_emitters"),
+            _double_field("lateral_spacing"),
+            _double_field("emitter_spacing"),
+            _double_field("emitter_k"),
+            _double_field("emitter_x"),
+            _double_field("lateral_d_mm"),
+            _double_field("roughness"),
+            _double_field("submain_d_mm"),
+            _double_field("cost"),               # 区内造价（元）
+            _text_field("plan_tag", 50),
+            _text_field("origin", 20),
+        ],
+        "value_maps": {
+            "inlet_mode": {
+                QApplication.translate("LayerSetup", "端部进水（西）"): "end_left",
+                QApplication.translate("LayerSetup", "端部进水（东）"): "end_right",
+                QApplication.translate("LayerSetup", "底边进水"): "mid_bottom",
+                QApplication.translate("LayerSetup", "顶边进水"): "mid_top",
+            },
+            "feasible": { QApplication.translate("LayerSetup", "满足"): "1", QApplication.translate("LayerSetup", "水头不足"): "0"},
+            "origin": { QApplication.translate("LayerSetup", "分区规划器"): "planner", QApplication.translate("LayerSetup", "手动"): "manual"},
+        },
+        "defaults": {"origin": "'manual'"},
     },
     "aqd_obs_points": {
         "name": "Obs Points",
@@ -260,6 +323,18 @@ FIELD_ALIASES = {
     "available_flow": "可用流量(m³/s)", "fertilizer_volume": "施肥罐容积(L)",
     "fertilizer_concentration": "肥液浓度(%)", "elevation": "高程(m)",
     "pressure": "压力(模拟)",
+    # aqd_zones（分区规划结果）
+    "zone_id": "分区号", "domain": "优先度域", "priority": "优先度类",
+    "theta": "行向角θ(°)", "inlet": "进水口", "inlet_mode": "进水口模式",
+    "h_lo": "最小进口水头(m)", "h_lo_exact": "进口水头(精确复核)",
+    "h_cap": "流量帽水头(m)", "eta": "覆盖率", "q_lph": "分区流量(L/h)",
+    "cu": "均匀度CU(%)", "area_m2": "面积(m²)", "impurity": "不纯度",
+    "feasible": "水源满足", "h_eff_need": "所需水源水头(m)",
+    "n_emitters": "滴头数", "lateral_d_mm": "毛管内径(mm)",
+    "submain_d_mm": "支管内径(mm)", "cost": "造价(元)",
+    "plan_tag": "规划方案",
+    # 通用
+    "origin": "来源",
 }
 
 
@@ -360,6 +435,66 @@ class LayerSetupAction:
         self._setup_snapping()
         self._log(QApplication.translate("LayerSetup", "完成: {0}/{1} 个图层").format(len(created_layers), len(FIELD_DEFS)))
         return True
+
+    def ensure_layer(self, gpkg_path: str, key: str) -> Optional[QgsVectorLayer]:
+        """给老项目补建缺失的标准图层（如 aqd_zones），并加入当前工程。
+
+        GPKG 里已有该表时只负责加载与补字段（幂等）；缺表时沿用其它图层
+        的 SRS 建表。返回工程中的图层，失败返回 None。
+        """
+        defn = FIELD_DEFS.get(key)
+        if defn is None or not gpkg_path or not os.path.exists(gpkg_path):
+            return None
+        from .layer_utils import find_layer
+        present, srs_id = False, None
+        conn = sqlite3.connect(gpkg_path, timeout=5)
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT srs_id FROM gpkg_contents WHERE table_name = ?",
+                        (key,))
+            row = cur.fetchone()
+            present = row is not None
+            if present:
+                srs_id = int(row[0]) if row and row[0] else None
+            else:
+                cur.execute("SELECT srs_id FROM gpkg_contents "
+                            "WHERE srs_id IS NOT NULL LIMIT 1")
+                row = cur.fetchone()
+                srs_id = int(row[0]) if row and row[0] else 4326
+        finally:
+            conn.close()
+
+        if not present:
+            self._log(QApplication.translate("LayerSetup", "补建图层 {0}（srs_id={1}）").format(key, srs_id))
+            self._create_gpkg_layer(gpkg_path, key, defn, srs_id, is_first=False)
+
+        layer = find_layer(self.project, key)
+        if layer is None:
+            uri = f"{gpkg_path}|layername={key}"
+            layer = QgsVectorLayer(uri, defn["name"], "ogr")
+            if not layer.isValid():
+                self._log(QApplication.translate("LayerSetup", "  ❌ {0} 打开失败").format(defn['name']))
+                return None
+            self._add_to_project(layer, srs_id or 4326, svg_line=defn.get("svg_line"))
+            self._log(f"  ✅ {defn['name']} ({key})")
+        self.ensure_fields(layer, key)
+        return layer
+
+    def ensure_fields(self, layer: QgsVectorLayer, key: str) -> List[str]:
+        """对照字段定义补齐图层缺失的字段（老项目迁移），返回新增字段名列表。"""
+        defn = FIELD_DEFS.get(key)
+        if defn is None or layer is None:
+            return []
+        have = {layer.fields()[i].name() for i in range(layer.fields().count())}
+        missing = [f for f in defn["fields"] if f["name"] not in have]
+        if missing:
+            layer.dataProvider().addAttributes([make_field(f) for f in missing])
+            layer.updateFields()
+            self._log(QApplication.translate("LayerSetup", "  {0} 补字段: {1}").format(
+                key, ", ".join(f["name"] for f in missing)))
+        # 值域 / 默认值 / 别名对新字段同样生效（重复设置无害）
+        self._setup_editor_widgets(layer, defn)
+        return [f["name"] for f in missing]
 
     def _create_gpkg_layer(self, gpkg_path: str, key: str,
                            defn: dict, srs_id: int, is_first: bool):
@@ -533,3 +668,25 @@ class LayerSetupAction:
         ts = datetime.now().strftime("%H:%M:%S")
         QgsMessageLog.logMessage(msg, "aQuaDrip", 0)
         print(f"[{ts}] {msg}")
+
+
+def ensure_project_layers(iface, gpkg_path: Optional[str] = None) -> dict:
+    """确保当前工程的 GPKG 含全部标准图层与字段（老项目迁移入口）。
+
+    返回 {图层 key: QgsVectorLayer 或 None}。规划 / 评估工具与「打开项目」
+    都调用它，老项目因此自动获得 aqd_zones 图层和 origin 等新字段。
+    """
+    if not gpkg_path:
+        from .layer_utils import find_gpkg_path
+        gpkg_path = find_gpkg_path(None, "aqd_fields")
+    from .layer_utils import find_layer
+    out = {}
+    action = LayerSetupAction(iface)
+    for key in FIELD_DEFS:
+        layer = find_layer(QgsProject.instance(), key)
+        if layer is None:
+            layer = action.ensure_layer(gpkg_path, key) if gpkg_path else None
+        else:
+            action.ensure_fields(layer, key)
+        out[key] = layer
+    return out

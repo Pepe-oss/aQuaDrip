@@ -48,6 +48,12 @@ FIELD_LABELS = {
     "available_flow": QApplication.translate("PropertyDialog", "可用流量 (m³/s)"), "fertilizer_volume": QApplication.translate("PropertyDialog", "施肥罐容积 (L)"),
     "fertilizer_concentration": QApplication.translate("PropertyDialog", "肥液浓度 (%)"), "elevation": QApplication.translate("PropertyDialog", "高程 (m)"),
     "pressure": QApplication.translate("PropertyDialog", "压力 (模拟)"),
+    # aqd_zones（分区规划结果）
+    "zone_id": QApplication.translate("PropertyDialog", "分区号"), "priority": QApplication.translate("PropertyDialog", "优先度类"),
+    "theta": QApplication.translate("PropertyDialog", "行向角θ (°)"), "inlet": QApplication.translate("PropertyDialog", "进水口"),
+    "inlet_mode": QApplication.translate("PropertyDialog", "进水口模式"), "lateral_d_mm": QApplication.translate("PropertyDialog", "毛管内径 (mm)"),
+    "submain_d_mm": QApplication.translate("PropertyDialog", "支管内径 (mm)"), "feasible": QApplication.translate("PropertyDialog", "水源满足"),
+    "origin": QApplication.translate("PropertyDialog", "来源"),
 }
 
 # 各图层模式下可编辑字段（有序）
@@ -56,6 +62,11 @@ MODE_FIELDS = {
                    "row_spacing", "tapes_per_ridge", "tape_spacing",
                    "ridge_count", "row_direction", "emitter_spacing",
                    "emitter_model", "emitter_k", "emitter_x"],
+    # 分区：可改行向与规格后再「按分区生成毛管」
+    "aqd_zones": ["zone_id", "zone", "priority", "theta", "row_direction",
+                  "inlet", "inlet_mode", "lateral_spacing", "emitter_spacing",
+                  "emitter_k", "emitter_x", "lateral_d_mm", "roughness",
+                  "submain_d_mm", "feasible", "origin"],
     "aqd_pipes": ["pipe_type", "status", "diameter", "material",
                   "roughness", "minor_loss", "max_pressure",
                   "emitter_spacing", "emitter_k", "emitter_x",
@@ -74,6 +85,7 @@ MODE_TITLES = {
     "aqd_pumps": QApplication.translate("PropertyDialog", "水泵属性"),
     "aqd_valves": QApplication.translate("PropertyDialog", "阀门属性"),
     "aqd_nodes": QApplication.translate("PropertyDialog", "节点属性"),
+    "aqd_zones": QApplication.translate("PropertyDialog", "分区属性"),
 }
 
 # 数值字段的合法范围（防止间距等被设为 0/负值导致布局死循环）
@@ -396,10 +408,16 @@ class PropertyDialog(QDialog):
         self._set_row_visible("ridge_count", is_rc)
 
     # aqd_valves 联动
-    @staticmethod
-    def _on_valve_type_changed(idx):
-        """阀门类型变更时不需要显示/隐藏字段，所有字段始终可见"""
-        pass
+    def _on_valve_type_changed(self, idx):
+        """开关阀 GATE 无设定值、无方向：置灰「设定值」"""
+        vtype = self._widgets.get("valve_type")
+        setting = self._widgets.get("setting")
+        if vtype is None or setting is None:
+            return
+        is_gate = (vtype.itemData(idx) == "GATE")
+        setting.setEnabled(not is_gate)
+        if is_gate:
+            setting.setValue(0.0)
 
     # aqd_nodes 联动
     def _on_ntype_changed(self, idx):
@@ -824,7 +842,8 @@ class PropertyDialog(QDialog):
     def _mode_of_layer(layer: QgsVectorLayer) -> Optional[str]:
         name = layer.name() or ""
         src = layer.source() or ""
-        for key in ("aqd_fields", "aqd_pipes", "aqd_pumps", "aqd_valves", "aqd_nodes"):
+        for key in ("aqd_fields", "aqd_pipes", "aqd_pumps", "aqd_valves", "aqd_nodes",
+                    "aqd_zones"):
             if name == key or key in src:
                 return key
         return None
