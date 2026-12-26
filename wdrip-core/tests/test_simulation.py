@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from wdrip.network import (
     DripNetwork, SourceNode, Junction, EmitterNode,
-    Pipe, Pump, Valve, ValveType,
+    Pipe, Pump, Valve, ValveType, ValveStatus,
     FieldInfo, BUILTIN_EMITTERS,
 )
 
@@ -221,6 +221,72 @@ class TestCustomPrecision(unittest.TestCase):
         sim2 = DripSimulation(net, precision="bogus")
         if isinstance(sim2._engine, IterativeWNTRSimulatorEngine):
             self.assertEqual(sim2._engine.max_iter, 15)
+
+
+class TestGateValve(unittest.TestCase):
+    """GATE 开关阀（分区阀门）：开启 = 1 m 畅通短管，关闭 = 关断；调节阀不受影响"""
+
+    def _net(self, link):
+        net = DripNetwork("gate")
+        net.add_node(SourceNode("R1", 0, 0, head=20))
+        net.add_node(Junction("J1", 1, 0))
+        net.add_node(Junction("J2", 2, 0))
+        net.add_node(EmitterNode("E1", 22, 0, elevation=0,
+                                 emitter_k=0.6, emitter_x=0.5, lateral_id="P2"))
+        net.add_link(Pipe("P1", "R1", "J1", pipe_type="mainline",
+                          diameter=90, length=10, roughness=130))
+        net.add_link(link)
+        net.add_link(Pipe("P2", "J2", "E1", pipe_type="lateral",
+                          diameter=16, length=20, roughness=130))
+        return net
+
+    def _run(self, link):
+        from wdrip.simulation import DripSimulation
+        res = DripSimulation(self._net(link)).run(duration=0)
+        self.assertTrue(res.success, msg=res.message)
+        return res
+
+    def test_open_gate_equals_plain_short_pipe(self):
+        gate = self._run(Valve("V1", "J1", "J2", valve_type=ValveType.GATE,
+                               diameter=90))
+        pipe = self._run(Pipe("V1", "J1", "J2", pipe_type="submain",
+                              diameter=90, length=1, roughness=130))
+        for nid in ("J1", "J2", "E1"):
+            self.assertAlmostEqual(float(gate.node_pressure[nid][0]),
+                                   float(pipe.node_pressure[nid][0]), places=9)
+        self.assertAlmostEqual(float(gate.emitter_flow["E1"][0]),
+                               float(pipe.emitter_flow["E1"][0]), places=12)
+        self.assertGreater(float(gate.emitter_flow["E1"][0]), 0)
+
+    def test_closed_gate_blocks_flow(self):
+        """关闭：与其它关闭阀门走同一条关断路径——滴头不出流，上游仍有压"""
+        res = self._run(Valve("V1", "J1", "J2", valve_type=ValveType.GATE,
+                              status=ValveStatus.CLOSED, diameter=90))
+        self.assertEqual(float(res.emitter_flow["E1"][0]), 0.0)
+        self.assertLess(abs(float(res.link_flow["P2"][0])), 1e-6)   # 引擎数值残量
+        self.assertGreater(float(res.node_pressure["J1"][0]), 19.0)   # 上游仍有压
+        # 与关闭的调节阀逐项一致（关断语义与阀门类型无关）
+        other = self._run(Valve("V1", "J1", "J2", valve_type=ValveType.PRV,
+                                setting=10.0, status=ValveStatus.CLOSED,
+                                diameter=90))
+        for key in ("node_pressure", "link_flow", "emitter_flow"):
+            self.assertEqual(getattr(res, key), getattr(other, key))
+
+    def test_gate_has_no_direction_and_needs_no_setting(self):
+        v = Valve("V1", "J1", "J2", valve_type=ValveType.GATE)
+        self.assertFalse(v.has_direction)
+        self.assertTrue(Valve("V1", "J1", "J2", valve_type=ValveType.PRV,
+                              setting=10).has_direction)
+        self.assertEqual(ValveType.GATE.value, "GATE")
+        self.assertEqual([e for e in self._net(v).validate() if "V1" in e], [])
+
+    def test_prv_unchanged(self):
+        res = self._run(Valve("V1", "J1", "J2", valve_type=ValveType.PRV,
+                              setting=10.0, diameter=90))
+        p_e1 = float(res.node_pressure["E1"][0])
+        self.assertTrue(9.5 < p_e1 < 10.1, msg=f"E1 压力 {p_e1}")
+        self.assertGreater(float(res.emitter_flow["E1"][0]), 0)
+        self.assertGreater(float(res.node_pressure["J1"][0]), 18.0)
 
 
 if __name__ == "__main__":

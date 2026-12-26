@@ -12,10 +12,11 @@ from typing import Optional, List, Tuple
 
 
 class ValveType(Enum):
-    """阀门类型（仅保留滴灌水力计算中真正有水力效果的三种调节阀）"""
+    """阀门类型（三种有水力调节作用的调节阀 + 开关阀）"""
     PRV = "PRV"             # 减压阀（高压侧→低压侧，设定下游压力）
     FCV = "FCV"             # 流量控制阀（设定流量上限）
     PSV = "PSV"             # 持压阀（维持上游压力）
+    GATE = "GATE"           # 开关阀（分区阀门：开启 = 畅通短管，关闭 = 关断）
 
 
 class ValveStatus(Enum):
@@ -124,20 +125,19 @@ class Pump(DripLink):
 class Valve(DripLink):
     """阀门 — 映射为 WNTR Valve（Link 类型）
 
-    方向约束（与 ValveType 枚举一致，仅 PRV/FCV/PSV 三种调节阀）：
+    方向约束（与 ValveType 枚举一致）：
     - PRV: from_node = 高压侧, to_node = 低压侧，设定下游压力
     - PSV: 维持上游（from_node 侧）压力
     - FCV: 限制流量上限（方向为水流方向）
-
-    注意：普通开关闸阀（无水力调节作用）在当前模型中用 Pipe + status=CLOSED
-    表达，不在 ValveType 中。如需新建普通闸阀，请用 Pipe 并设置 status。
+    - GATE: 开关阀，无方向约束、无设定值；开启时按 1 m 畅通短管参与求解，
+      关闭时按关断短管参与求解（分区规划写入的分区阀门即此类型）
 
     Attributes:
-        valve_type: 阀门类型（ValveType 枚举：PRV/FCV/PSV）
+        valve_type: 阀门类型（ValveType 枚举：PRV/FCV/PSV/GATE）
         setting: 设定值（PRV/PSV=压力 m, FCV=流量）
         status: 状态（OPEN/CLOSED）
         diameter: 口径（mm）
-        has_direction: 是否有方向约束（三种调节阀均为 True）
+        has_direction: 是否有方向约束（三种调节阀为 True，GATE 为 False）
         minor_loss: 局部水头损失系数
     """
     valve_type: ValveType = ValveType.PRV
@@ -148,5 +148,5 @@ class Valve(DripLink):
 
     @property
     def has_direction(self) -> bool:
-        """是否有方向约束（PRV/FCV/PSV 均有方向性）"""
+        """是否有方向约束（PRV/FCV/PSV 有，GATE 无）"""
         return self.valve_type in (ValveType.PRV, ValveType.FCV, ValveType.PSV)

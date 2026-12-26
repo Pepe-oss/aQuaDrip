@@ -236,8 +236,16 @@ class DripSimulation:
                 return
 
             vtype = str(link.valve_type.name).upper()
-            # WNTR 支持的阀门类型（与 ValveType 枚举一致）
+            # WNTR 支持的阀门类型（调节阀）
             WNTR_VALVE_TYPES = {"PRV", "PSV", "FCV"}
+            if vtype == "GATE":
+                # 开关阀：无水力调节作用，开启 = 1 m 畅通短管
+                diameter_m = link.diameter / 1000.0 if link.diameter > 0 else 0.02
+                wn.add_pipe(lid, link.from_node, link.to_node,
+                            length=1, diameter=diameter_m,
+                            roughness=130, minor_loss=link.minor_loss)
+                logger.debug(f"  Valve: {lid} GATE 开启，以 1 m 短管参与求解")
+                return
             needs_downgrade = vtype not in WNTR_VALVE_TYPES
 
             # PRV/PSV/FCV 不能直连 Reservoir/Tank，否则 WNTR 报错
