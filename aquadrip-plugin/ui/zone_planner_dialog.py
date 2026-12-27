@@ -248,9 +248,15 @@ class ZonePlannerDialog(QDialog):
 
         grid.addWidget(QLabel(_tr("求解:")), 2, 0)
         self.combo_engine = QComboBox()
-        self.combo_engine.addItem(_tr("代理 + 精确复核（推荐）"), ENGINE_SURROGATE)
-        self.combo_engine.addItem(_tr("代理 + 部分精确"), ENGINE_HYBRID)
-        self.combo_engine.addItem(_tr("全精确（慢）"), ENGINE_EXACT)
+        self.combo_engine.addItem(_tr("混合：训练域内用代理模型，域外用小区求解器（推荐）"),
+                                  ENGINE_HYBRID)
+        self.combo_engine.addItem(_tr("代理模型（全部；规划后可逐区精确复核）"),
+                                  ENGINE_SURROGATE)
+        self.combo_engine.addItem(_tr("小区求解器（全部；较慢，不依赖代理模型）"),
+                                  ENGINE_EXACT)
+        self.combo_engine.setToolTip(_tr(
+            "代理模型只在训练域内可信：规格须在适用域内（见下方提示），分区面积须在"
+            " 0.13–0.80 ha 之间。域外的分区改用小区求解器精确求解，与全精确的结果一致。"))
         grid.addWidget(self.combo_engine, 2, 1)
         self.chk_verify = QCheckBox(_tr("规划后逐区精确复核"))
         self.chk_verify.setChecked(True)
@@ -268,6 +274,7 @@ class ZonePlannerDialog(QDialog):
         layout.addWidget(self.domain_label)
         for s in self.spins.values():
             s.valueChanged.connect(self._update_domain_hint)
+        self.combo_engine.currentIndexChanged.connect(self._on_engine_changed)
 
     def _build_write_options(self, layout):
         box = QGroupBox(_tr("写入选项"))
@@ -396,19 +403,30 @@ class ZonePlannerDialog(QDialog):
         from wdrip.zoning import MU
         self.spin_cap.setValue(round(cap / MU, 2))
 
+    def _on_engine_changed(self, *_args):
+        """全精确时规划口径已是精确值：复核只用来算各区的 CU 与流量，没有开关的必要"""
+        exact_only = self.combo_engine.currentData() == ENGINE_EXACT
+        self.chk_verify.setChecked(True)
+        self.chk_verify.setEnabled(not exact_only)
+        self.chk_verify.setToolTip(_tr(
+            "小区求解器给出的已是精确值，这一步只计算各区的 CU 与流量") if exact_only else "")
+        self._update_domain_hint()
+
     def _update_domain_hint(self, *_args):
-        """规格超出代理适用域时提示（规划器会自动改为精确求解）"""
+        """规格超出代理模型适用域时提示（规划器会整份改用小区求解器）"""
+        exact_only = self.combo_engine.currentData() == ENGINE_EXACT
         try:
             from wdrip.zoning import in_domain
             ok, reasons = in_domain(self._spec())
         except ValueError as e:
             self.domain_label.setText(str(e))
             return
-        if ok:
+        if ok or exact_only:
             self.domain_label.setText("")
         else:
             self.domain_label.setText(
-                _tr("规格超出代理适用域，将改用精确求解（较慢）：{0}").format("；".join(reasons)))
+                _tr("规格超出代理模型适用域，整份规划将改用小区求解器（较慢）：{0}").format(
+                    "；".join(reasons)))
         self._auto_zone_cap()
 
     def _config(self):
@@ -479,10 +497,13 @@ class ZonePlannerDialog(QDialog):
             raise ValueError(_tr("水源水头无效"))
 
         config = self._config()
-        engine = self.combo_engine.currentData()
+        # 规格超出代理模型适用域时整份规划实际走小区求解器：规划口径已是精确值，
+        # 复核只算各区的 CU 与流量（很快），不管勾选都执行
+        from wdrip.zoning import in_domain
+        verify = self.chk_verify.isChecked() or not in_domain(config.spec)[0]
         job = dict(grid=grid, config=config, source_xy=(source["x"], source["y"]),
                    tag=f"{config.tag()}-{self.spin_cell.value():g}m",
-                   verify=(self.chk_verify.isChecked() and engine != ENGINE_EXACT),
+                   verify=verify,
                    mainline=self.combo_mainline.currentData())
         frame = dict(origin=meta["origin"], back_xform=back if not is_metric(crs) else None,
                      crs=crs, metric_crs=metric_crs, cell_m=self.spin_cell.value(),
@@ -587,15 +608,16 @@ class ZonePlannerDialog(QDialog):
                 p, len(zs), sum(z.area_m2 for z in zs) / MU)
             for p, zs in sorted(by_prio.items()))
 
-        exact_h = [z.h_lo_exact for z in result.zones if z.h_lo_exact is not None]
+        n_exact = sum(1 for z in result.zones if z.method == "exact")
+        n_surr = result.n_zones - n_exact
         verify_html = ""
-        if result.verified and exact_h:
+        if result.verified and n_surr:
             import numpy as np
             d = np.array([z.h_lo_exact - z.h_lo for z in result.zones
-                          if z.h_lo_exact is not None])
-            verify_html = _tr("　精确复核 {0} 区：MAE {1:.2f} m，最大 {2:.2f} m").format(
-                len(d), float(np.abs(d).mean()), float(np.abs(d).max()))
-        n_small = sum(1 for z in result.zones if z.area_m2 < cfg.trust_min_area_m2)
+                          if z.method != "exact" and z.h_lo_exact is not None])
+            if len(d):
+                verify_html = _tr("　精确复核 {0} 区：MAE {1:.2f} m，最大 {2:.2f} m").format(
+                    len(d), float(np.abs(d).mean()), float(np.abs(d).max()))
         lines = [
             f"<b>{_tr('规划完成')}</b>　" + _tr("{0} 个域，{1} 个分区，覆盖率 {2:.1%}").format(
                 result.n_domains, result.n_zones, result.coverage) + verify_html,
@@ -607,10 +629,10 @@ class ZonePlannerDialog(QDialog):
                 costs["mainline"], costs["submain"], costs["lateral"], costs["valve"],
                 costs["total"]),
             prio_html,
-            _tr("求解：{0}（查询 {1} 次 / 候选 {2} 个，{3:.0f} s）").format(
-                {"surrogate": _tr("代理"), "hybrid": _tr("代理 + 部分精确"),
-                 "exact": _tr("全精确")}.get(result.engine, result.engine),
-                result.n_queries, result.n_cands, result.seconds),
+            _tr("求解：{0}（代理模型 {1} 区 / 小区求解器 {2} 区；查询 {3} 次 / 候选 {4} 个，{5:.0f} s）").format(
+                {"hybrid": _tr("混合"), "surrogate": _tr("代理模型"),
+                 "exact": _tr("小区求解器")}.get(result.engine, result.engine),
+                n_surr, n_exact, result.n_queries, result.n_cands, result.seconds),
         ]
         ml = result.mainline
         if ml is not None:
@@ -621,8 +643,6 @@ class ZonePlannerDialog(QDialog):
                 lines.append(_tr("<span style='color:#c62828'>⚠ {0} 条主管边绕不开相邻分区的"
                                  "支管 / 阀门，落图时会跳过——这些进水口需要手动接主管</span>").format(
                                      ml.n_blocked))
-        if n_small:
-            lines.append(_tr("其中 {0} 个小于 0.13 ha 的小分区已用精确求解").format(n_small))
         for note in result.notes:
             lines.append(f"<span style='color:#e65100'>⚠ {note}</span>")
         if result.coverage < 0.98:

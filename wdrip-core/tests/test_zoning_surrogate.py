@@ -1,6 +1,7 @@
 """wdrip.zoning 分区代理测试——特征列与权重维度、适用域判定、糙度修正、
 与精确解的一致性。"""
 
+import math
 import os
 import sys
 import unittest
@@ -10,7 +11,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from wdrip.zoning import surrogate as zs
-from wdrip.zoning.geometry import random_convex
+from wdrip.zoning.geometry import col_span, random_convex
 from wdrip.zoning.solver import (ZoneSolver, ZoneSpec, build_zone,
                                  coverage_ratio, inlet_candidates)
 
@@ -67,6 +68,52 @@ class TestSurrogateModel(unittest.TestCase):
         self.assertEqual(rows[0][30:36], zs.spec_features(
             s.lateral_spacing, s.emitter_x, s.emitter_q_lph, s.lateral_d_mm,
             s.submain_d_mm, a_mu))
+        # 规划器已经算过候选表时直接传入，结果相同
+        self.assertEqual(zs.feature_rows(self.poly, spec, cands), (rows, metas))
+
+    def test_shape_features_match_scalar_reference(self):
+        """列毛管长的向量化计算与"逐列调用 col_span"的原实现逐位一致"""
+        def reference(poly, y_frac):
+            ys = [p[1] for p in poly]
+            y_lo, y_hi = min(ys), max(ys)
+            H = y_hi - y_lo
+            y_man = y_lo + y_frac * H
+            widths = []
+            for q in zs._Y_QUANT:
+                rs = zs.row_span(poly, y_lo + q * H)
+                widths.append(0.0 if rs is None else rs[1] - rs[0])
+            sp = zs.row_span(poly, y_man)
+            w_man = 0.0 if sp is None else sp[1] - sp[0]
+            ups, dns, spans = [], [], []
+            if sp is not None:
+                for k in range(math.ceil(sp[0] / 0.3), math.floor(sp[1] / 0.3) + 1):
+                    cs = col_span(poly, k * 0.3)
+                    if cs is None:
+                        continue
+                    a, b = cs
+                    if b - y_man >= 0.3:
+                        ups.append(b - y_man)
+                    if y_man - a >= 0.3:
+                        dns.append(y_man - a)
+                    spans.append(b - a)
+
+            def q_of(arr):
+                if not arr:
+                    return [0.0] * len(zs._L_QUANT)
+                return [float(np.quantile(arr, q)) for q in zs._L_QUANT]
+
+            covered = sum(spans) * 0.3
+            area = zs.poly_area(poly)
+            xs = [p[0] for p in poly]
+            bbox_w = max(xs) - min(xs)
+            return (widths + [w_man] + q_of(ups) + q_of(dns) + q_of(spans)
+                    + [len(spans), area / 1e4, H, bbox_w,
+                       area / max(bbox_w * H, 1e-9), len(poly),
+                       covered / max(area, 1e-9)])
+
+        for poly in (self.poly, _poly(2600.0, seed=3, n_v=5), _poly(900.0, seed=8, n_v=11)):
+            for yf in (0.2, 0.5, 0.73):
+                self.assertEqual(zs.shape_features(poly, yf), reference(poly, yf))
 
     def test_predictions_finite_and_plausible(self):
         spec = ZoneSpec(submain_d_mm=110.0)

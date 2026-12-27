@@ -36,7 +36,7 @@ fi
 echo "== QGIS headless 测试($PY) =="
 # test_zone_planner_write / test_zone_planner_paper 的 WNTR 模拟:QGIS 自带 Python 没有 WNTR 时,
 # 自动找 PATH 上装有 WNTR 的 python3 子进程跑(找不到则跳过);可用 WDRIP_SIM_PYTHON 指定解释器
-# test_zone_planner_paper(论文田块 116 区全流程,约 4 分钟)只在 WDRIP_SLOW_TESTS=1 时运行,否则打印 SKIP
+# test_zone_planner_paper(论文田块 116 区全流程,约 1 分钟)只在 WDRIP_SLOW_TESTS=1 时运行,否则打印 SKIP
 for t in test_trim_units test_manual_lateral test_export_nodes test_zone_group test_save_as \
          test_calib_head test_zone_evaluate test_zone_planner_write test_zone_laterals \
          test_zone_planner_paper; do

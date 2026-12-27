@@ -20,7 +20,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .geometry import MU, col_span, poly_area, row_span
+from .geometry import MU, col_spans, poly_area, row_span
 from .solver import ZoneSpec, inlet_candidates, inlet_xfrac
 
 MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -70,23 +70,22 @@ def shape_features(poly, y_frac: float) -> List[float]:
     if sp is not None:
         k0 = math.ceil(sp[0] / 0.3)
         k1 = math.floor(sp[1] / 0.3)
-        for k in range(k0, k1 + 1):
-            cs = col_span(poly, k * 0.3)
-            if cs is None:
-                continue
-            a, b = cs
-            if b - y_man >= 0.3:
-                ups.append(b - y_man)
-            if y_man - a >= 0.3:
-                dns.append(y_man - a)
-            spans.append(b - a)
+        lo, hi, ok = col_spans(poly, 0.3 * np.arange(k0, k1 + 1))
+        b = hi[ok] - y_man                        # 支管线以上的毛管长
+        a = y_man - lo[ok]                        # 支管线以下
+        ups = b[b >= 0.3]
+        dns = a[a >= 0.3]
+        spans = hi[ok] - lo[ok]
 
     def q_of(arr):
-        if not arr:
+        if len(arr) == 0:
             return [0.0] * len(_L_QUANT)
         return [float(np.quantile(arr, q)) for q in _L_QUANT]
 
-    covered = sum(spans) * 0.3
+    covered = 0.0
+    for v in spans.tolist():                    # 逐项累加（与原实现同序；不用 sum()——
+        covered += v                            # 3.12 起它对 float 做补偿求和，末位会不同）
+    covered *= 0.3
     area = poly_area(poly)
     xs = [p[0] for p in poly]
     bbox_w = max(xs) - min(xs)
@@ -103,8 +102,12 @@ def spec_features(s_lat, emit_x, emit_q, lat_d, man_d, area_mu) -> List[float]:
             math.log(lat_d), math.log(man_d), math.log(area_mu)]
 
 
-def feature_rows(poly, spec: ZoneSpec):
-    """一个（凸多边形, 规格）→ (特征行, 进口候选元数据)。与训练侧同口径。"""
+def feature_rows(poly, spec: ZoneSpec, cands=None):
+    """一个（凸多边形, 规格）→ (特征行, 进口候选元数据)。与训练侧同口径。
+
+    cands 给定时直接用它作进口候选（inlet_candidates(poly, full=True) 的结果），
+    规划器对同一个多边形已经算过候选表时避免重复计算。
+    """
     ys = [p[1] for p in poly]
     a_poly = poly_area(poly)
     sf = spec_features(spec.lateral_spacing, spec.emitter_x,
@@ -112,7 +115,7 @@ def feature_rows(poly, spec: ZoneSpec):
                        spec.submain_d_mm, 8.0)
     sf[5] = math.log(max(a_poly / MU, 0.5))
     rows, metas = [], []
-    for cid, mode, ix, y in inlet_candidates(poly, full=True):
+    for cid, mode, ix, y in (inlet_candidates(poly, full=True) if cands is None else cands):
         yf = (y - min(ys)) / max(max(ys) - min(ys), 1e-9)
         xf = inlet_xfrac(cid)
         rows.append(shape_features(poly, yf) + sf

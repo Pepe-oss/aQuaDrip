@@ -33,7 +33,9 @@ networks, valve-gated rotation shifts, and irrigation uniformity metrics.
   or flow-based auto grouping); rotation scheduling simulates each valve group as one shift.
 - **Zone planning (v0.3)** — plan rotation zones automatically from a priority raster / polygon
   layer (or a uniform field): domain segmentation, row-direction search, DP banding, per-zone
-  inlet selection with a trained hydraulic surrogate plus exact verification, and a tree
+  inlet selection with a hybrid solver (a trained hydraulic surrogate for zones inside its
+  training domain, the built-in exact zone solver for everything else), optional exact
+  verification of every zone, and a tree
   mainline routed around zone submains / valves so no zone valve is bypassed. Writes zone
   polygons, row directions, inlets, gate valves, submains / risers and the mainline to the
   project layers; laterals are then generated per zone.

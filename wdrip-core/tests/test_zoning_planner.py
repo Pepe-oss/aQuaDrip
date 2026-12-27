@@ -1,10 +1,10 @@
-"""wdrip.zoning 规划器测试——论文 field2 案例复现、默认模式、原点无关性、
-取消与进度钩子、引擎选择、配置校验、树状主管。
+"""wdrip.zoning 规划器测试——论文 field2 案例复现、默认（混合）模式、原点无关性、
+取消与进度钩子、引擎选择、精确路径的候选淘汰、配置校验、树状主管。
 
 夹具 tests/data/zoning/field2_*.npz 由论文案例栅格（785.5 亩，7.9 m 分辨率）
 转存；期望值取自 LateralML code/results/exact_ablation 的存档摘要。
 
-设置环境变量 WDRIP_SLOW_TESTS=1 时额外跑全量精确复核（约 2 分钟/案例）。
+设置环境变量 WDRIP_SLOW_TESTS=1 时额外跑全量精确复核（约 10 秒/案例）。
 """
 
 import copy
@@ -20,12 +20,15 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from wdrip.zoning import (DEFAULT_CLEARANCE_M as CLEARANCE, MU, NODE_APPROACH_M,
-                          NODE_CLEARANCE_FACTOR, PriorityGrid, PlannerConfig, ZoneSpec,
-                          ZoningCancelled, design_mainline, plan, seg_seg_distance,
-                          trimmed_obstacles, verify)
+                          NODE_CLEARANCE_FACTOR, PriorityGrid, PlannerConfig, ZoneSolver,
+                          ZoneSpec, ZoningCancelled, design_mainline, plan,
+                          poly_area, seg_seg_distance, trimmed_obstacles,
+                          trust_surrogate, verify)
 from wdrip.zoning import planner as zp
 from wdrip.zoning import surrogate as zs
+from wdrip.zoning.geometry import random_convex
 from wdrip.zoning.planner import required_head, resolve_engine, zone_costs
+from wdrip.zoning.solver import build_zone, coverage_ratio, inlet_candidates
 
 FIX_DIR = os.path.join(os.path.dirname(__file__), "data", "zoning")
 SLOW = os.environ.get("WDRIP_SLOW_TESTS") == "1"
@@ -71,7 +74,7 @@ class TestPaperField2(unittest.TestCase):
         cls.results = {}
         for name in PAPER:
             grid, src = load_case(name)
-            cls.results[name] = plan(grid, paper_config(trust_min_area_m2=0.0),
+            cls.results[name] = plan(grid, paper_config(engine="surrogate"),
                                      source_xy=src, tag=name)
 
     def _check(self, name):
@@ -151,7 +154,7 @@ class TestPaperField2(unittest.TestCase):
             self.assertTrue(z.feasible_exact)
         self.assertTrue(sub.verified)
 
-    @unittest.skipUnless(SLOW, "全量精确复核约 2 分钟/案例，设置 WDRIP_SLOW_TESTS=1 运行")
+    @unittest.skipUnless(SLOW, "全量精确复核约 10 秒/案例，设置 WDRIP_SLOW_TESTS=1 运行")
     def test_verify_full_matches_paper(self):
         for name, mae, p95, mx in (("kmeans", 0.403, 1.415, 5.938),
                                    ("ossmz", 0.364, 0.933, 5.458)):
@@ -164,7 +167,8 @@ class TestPaperField2(unittest.TestCase):
 
 
 class TestDefaultMode(unittest.TestCase):
-    """默认模式下小于 0.13 ha 的区改精确求解：区数与行向不变，所需水头不升"""
+    """默认（混合）模式下面积不在代理可信范围内的区改用小区求解器：
+    区数与行向不变，所需水头不升"""
 
     @classmethod
     def setUpClass(cls):
@@ -177,11 +181,16 @@ class TestDefaultMode(unittest.TestCase):
         self.assertEqual(res.n_zones, ref["n_zones"])
         self.assertEqual([int(t) for t in res.thetas], ref["thetas"])
         self.assertAlmostEqual(res.coverage, ref["coverage"], places=4)
+        # 逐区判断用的是区多边形的面积（与代理特征的口径一致）
+        def trusted(z):
+            return trust_surrogate(res.config, poly_area(z.polygon_uv))
+
         small = [z for z in res.zones if z.area_m2 < res.config.trust_min_area_m2]
         self.assertTrue(small)
         self.assertTrue(all(z.method == "exact" for z in small))
-        self.assertTrue(all(z.method == "surrogate" for z in res.zones
-                            if z.area_m2 >= res.config.trust_min_area_m2))
+        self.assertEqual(res.engine, "hybrid")
+        self.assertTrue(all(z.method == ("surrogate" if trusted(z) else "exact")
+                            for z in res.zones))
         self.assertLessEqual(res.h_req, ref["h_req"])
 
     def test_mainline_tree(self):
@@ -270,7 +279,7 @@ class TestSyntheticField(unittest.TestCase):
         res = self.base
         self.assertEqual(res.n_domains, 2)
         self.assertGreaterEqual(res.n_zones, 2)
-        self.assertEqual(res.engine, "surrogate")
+        self.assertEqual(res.engine, "hybrid")
         self.assertGreater(res.coverage, 0.95)
         self.assertEqual(res.cell_m, 2.0)
         self.assertGreater(res.h_req, res.config.h_min_req_m)
@@ -348,18 +357,18 @@ class TestSyntheticField(unittest.TestCase):
     def test_resolve_engine_keeps_config(self):
         cfg = PlannerConfig()
         eff, surr, notes = resolve_engine(cfg)
-        self.assertEqual((eff.engine, notes), ("surrogate", []))
+        self.assertEqual((eff.engine, notes), ("hybrid", []))
         self.assertIsNotNone(surr)                    # 包内模型可用
         self.assertIsNot(eff, cfg)
-        self.assertEqual(cfg.engine, "surrogate")
+        self.assertEqual(cfg.engine, "hybrid")
 
     def test_resolve_engine_out_of_domain(self):
         ood = PlannerConfig(spec=ZoneSpec(submain_d_mm=110.0, lateral_d_mm=12.0))
         eff, surr, notes = resolve_engine(ood)
         self.assertEqual(eff.engine, "exact")
         self.assertIsNone(surr)
-        self.assertTrue(notes and "毛管" in notes[0])
-        self.assertEqual(ood.engine, "surrogate")
+        self.assertTrue(notes and "毛管" in notes[0] and "小区求解器" in notes[0])
+        self.assertEqual(ood.engine, "hybrid")
 
     def test_resolve_engine_missing_model(self):
         old = zs.MODEL_PATH
@@ -371,8 +380,8 @@ class TestSyntheticField(unittest.TestCase):
         self.assertEqual(eff.engine, "exact")
         self.assertIsNone(surr)
         self.assertTrue(notes and "不可用" in notes[0])
-        self.assertEqual(resolve_engine(PlannerConfig(engine="hybrid"))[0].engine,
-                         "hybrid")
+        self.assertEqual(resolve_engine(PlannerConfig(engine="surrogate"))[0].engine,
+                         "surrogate")
         self.assertEqual(resolve_engine(PlannerConfig(engine="exact"))[2], [])
 
     def test_invalid_config_raises(self):
@@ -423,6 +432,84 @@ class TestSyntheticField(unittest.TestCase):
         self.assertTrue(seen_end or seen_mid)
 
 
+class TestSolverEngines(unittest.TestCase):
+    """混合 / 全精确引擎：域外的区改用小区求解器；精确路径的候选淘汰不改变结果"""
+
+    @classmethod
+    def setUpClass(cls):
+        grid = synthetic_grid()
+        cls.surrogate = plan(grid, PlannerConfig(engine="surrogate"), tag="surr")
+        cls.exact = plan(grid, PlannerConfig(engine="exact"), tag="exact")
+        # 可信面积范围收窄到 0.1 ha 以下：大多数区超出上限，改用小区求解器
+        cls.narrow = plan(grid, PlannerConfig(trust_min_area_m2=0.0,
+                                              trust_max_area_m2=0.1e4), tag="narrow")
+
+    def test_exact_engine_layout_and_verify(self):
+        res, ref = self.exact, self.surrogate
+        self.assertEqual(res.engine, "exact")
+        self.assertTrue(all(z.method == "exact" for z in res.zones))
+        # 布局（带 / 段 / 行向）与代理规划一致；候选大多被直接淘汰
+        self.assertEqual((res.n_zones, res.thetas, res.coverage),
+                         (ref.n_zones, ref.thetas, ref.coverage))
+        self.assertGreater(res.n_pruned, 0)
+        solver = ZoneSolver()
+        rep = verify(res, solver=solver)
+        self.assertEqual((rep.mae, rep.max), (0.0, 0.0))     # 规划口径即精确值
+        self.assertLessEqual(solver.n_solves, res.n_zones)   # 复核只算各区的 CU / 流量
+        self.assertTrue(all(z.cu is not None for z in res.zones))
+
+    def test_hybrid_upper_bound(self):
+        res = self.narrow
+        self.assertEqual(res.engine, "hybrid")
+
+        def trusted(z):
+            return trust_surrogate(res.config, poly_area(z.polygon_uv))
+
+        big = [z for z in res.zones if not trusted(z)]
+        self.assertTrue(big)
+        self.assertTrue(all(z.method == "exact" for z in big))
+        self.assertTrue(all(z.method == "surrogate" for z in res.zones if trusted(z)))
+
+    def test_pruned_exact_query_matches_bruteforce(self):
+        """精确路径（中间进水先算 + 淘汰）与"按候选表序逐个二分"的结果逐位相同"""
+        cfg = PlannerConfig(engine="exact", spec=ZoneSpec(submain_d_mm=110.0))
+        rng = np.random.default_rng(2026)
+        polys = [random_convex(rng, n_v=int(rng.integers(4, 9)), area_m2=a)
+                 for a in (300.0, 900.0, 1500.0, 2600.0, 4200.0, 6000.0)]
+        ctx = zp._Context(cfg, ZoneSolver(), None, None, None)
+        for poly in polys:
+            got = zp.query_zone(ctx, poly)
+            best = None                     # 参考：候选表序、逐个二分、严格小于才更新
+            for cid, mode, ix, y in inlet_candidates(poly, full=True):
+                try:
+                    geom = build_zone(poly, y, mode, inlet_x=ix, spec=cfg.spec)
+                except zp._SOLVE_ERRORS:
+                    continue
+                eta = coverage_ratio(geom)
+                if eta < cfg.eta_min:
+                    continue
+                try:
+                    hh = zp._hlo_exact(ctx, geom)
+                except zp._SOLVE_ERRORS:
+                    continue
+                if hh <= zs.PRED_MAX_M and (best is None or hh < best[0]):
+                    best = (float(hh), cid, mode, ix, y, eta, "exact")
+            self.assertEqual(got, best)
+        self.assertGreater(ctx.n_pruned, 0)
+
+    def test_trust_range_and_validation(self):
+        cfg = PlannerConfig()
+        self.assertEqual(zp.ENGINES, ("hybrid", "surrogate", "exact"))
+        self.assertEqual((cfg.trust_min_area_m2, cfg.trust_max_area_m2), (0.13e4, 0.80e4))
+        for area, ok in ((0.12e4, False), (0.13e4, True), (0.5e4, True),
+                         (0.80e4, True), (0.81e4, False)):
+            self.assertEqual(trust_surrogate(cfg, area), ok, msg=f"{area}")
+        bad = PlannerConfig(trust_min_area_m2=0.5e4, trust_max_area_m2=0.3e4)
+        self.assertTrue(any("面积" in e for e in bad.validate()))
+        with self.assertRaises(ValueError):
+            plan(synthetic_grid(), bad)
+
+
 class TestConfig(unittest.TestCase):
     def test_tag_desc_price(self):
         cfg = PlannerConfig.from_string("1010")
@@ -433,7 +520,7 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(cfg.price(110.0), 1.45)
         self.assertEqual(cfg.price(111.0), 1.45)         # 无精确档位取最近档
         self.assertAlmostEqual(cfg.zone_flow(4500.0), 4500.0 / 0.09 * 2.0 / 3.6e6)
-        self.assertEqual(PlannerConfig().engine, "surrogate")
+        self.assertEqual(PlannerConfig().engine, "hybrid")
         self.assertEqual(PlannerConfig().spec.submain_d_mm, 110.0)
         self.assertEqual(PlannerConfig.from_string("1111").tag(), "1111")
 

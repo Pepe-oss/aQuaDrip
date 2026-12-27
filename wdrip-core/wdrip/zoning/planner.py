@@ -15,9 +15,13 @@
   minimize_zones     0 = 区数不进评分；1 = 进评分元组
 
 求解引擎：
-  surrogate  代理预测全部进口候选（面积小于 trust_min_area_m2 的区改精确）
-  hybrid     代理排序后对前 hybrid_top 个候选做精确二分
-  exact      全部进口候选用解析求解器二分
+  hybrid     逐区判断（默认）：规格在代理训练域内、且分区面积落在可信范围内
+             （trust_min_area_m2 ～ trust_max_area_m2）的区用代理模型，其余的区用
+             小区求解器精确求解
+  surrogate  全部进口候选用代理模型（规划后 verify() 逐区精确复核）
+  exact      全部进口候选用小区求解器二分
+
+规格超出代理训练域、或代理模型不可用时，整份规划改为精确求解（见 resolve_engine）。
 
 进度与取消通过 progress(fraction, message) / cancel() 钩子接入；
 取消时抛 ZoningCancelled。
@@ -50,9 +54,12 @@ SPLIT_MIN_BINS = 12               # η 不达标段递归对半的最小宽度�
 UNREACHABLE_H_REQ = 99.0
 VALVE_STUB_M = 1.0                # 分区阀门短管长度（m，落在分区进水口外侧）
 
-ENGINES = ("surrogate", "hybrid", "exact")
+ENGINES = ("hybrid", "surrogate", "exact")
 ProgressFn = Callable[[float, str], None]
 CancelFn = Callable[[], bool]
+
+# 小区求解 / 几何构建在这些异常下视为该候选不可解
+_SOLVE_ERRORS = (ValueError, ZeroDivisionError, FloatingPointError, np.linalg.LinAlgError)
 
 
 # ---------------------------------------------------------------- #
@@ -79,9 +86,9 @@ class PlannerConfig:
     h_lo_iters: int = 7                                    # 二分次数（7 → ≤0.055 m）
     eta_min: float = 0.90                                  # 覆盖率下限
     # 求解引擎
-    engine: str = "surrogate"                              # surrogate | hybrid | exact
-    hybrid_top: int = 2                                    # hybrid 精确复核的候选数
-    trust_min_area_m2: float = 0.13e4                      # 小于此面积的区一律精确求解
+    engine: str = "hybrid"                                  # hybrid | surrogate | exact
+    trust_min_area_m2: float = 0.13e4                      # hybrid：小于此面积的区用小区求解器
+    trust_max_area_m2: float = 0.80e4                      # hybrid：大于此面积的区用小区求解器
     # 主管（评分时的星形估算；MST 另由 mainline 模块设计）
     main_route_factor: float = 1.2                         # 绕行系数
     main_loss_cap_m: float = 1.5                           # 单区主管损失预算（m）
@@ -130,6 +137,8 @@ class PlannerConfig:
         errs = self.spec.validate()
         if self.engine not in ENGINES:
             errs.append(f"engine={self.engine!r} 不在 {ENGINES} 内")
+        if not (0.0 <= self.trust_min_area_m2 <= self.trust_max_area_m2):
+            errs.append("代理可信面积范围非法（下限须 ≥ 0 且不大于上限）")
         if not self.thetas:
             errs.append("行向候选为空")
         if not (0 < self.band_height_m[0] <= self.band_height_m[1] <= self.band_max_height_m):
@@ -142,8 +151,6 @@ class PlannerConfig:
             errs.append("H_lo 二分区间非法")
         if not (0.0 < self.eta_min <= 1.0):
             errs.append("覆盖率下限应在 (0, 1] 内")
-        if self.hybrid_top < 1 and self.engine == "hybrid":
-            errs.append("hybrid 引擎的 hybrid_top 须 ≥ 1")
         if self.h_lo_bracket[1] <= self.h_min_req_m:
             errs.append("二分上界必须高于最低压力阈值")
         return errs
@@ -350,6 +357,7 @@ class PlanResult:
     n_queries: int = 0
     n_cands: int = 0
     n_solves: int = 0
+    n_pruned: int = 0                         # 精确路径上被直接淘汰的进口候选数
     verified: bool = False
     seconds_verify: float = 0.0
     mainline: Optional[MainlineDesign] = None
@@ -394,6 +402,7 @@ class _Context:
         self.n_cands = 0
         self.n_exact = 0
         self.n_surrogate = 0
+        self.n_pruned = 0
         # 进度映射：当前域在全程中的区间 [base, base + span]
         self._dom_index = 0
         self._dom_total = 1
@@ -717,6 +726,54 @@ def _hlo_exact(ctx: _Context, geom) -> float:
     return h
 
 
+def trust_surrogate(cfg: PlannerConfig, area_m2: float) -> bool:
+    """hybrid 引擎下，这个面积的区是否交给代理模型。
+
+    规格是否在训练域内由 resolve_engine 统一判断（整份规划同一种规格）；这里
+    只看区的面积——训练集分区面积 0.51 ± 0.09 ha，碎片（小于下限）和过大的区
+    （大于上限）都超出它学过的范围，改用小区求解器。
+    """
+    return cfg.trust_min_area_m2 <= area_m2 <= cfg.trust_max_area_m2
+
+
+def _query_exact(ctx: _Context, poly, cands):
+    """全部进口候选用小区求解器二分 H_lo，取最小；并列时取候选表中靠前的。
+
+    候选按表序求解。设当前最优为 b：后来的候选若在 b + τ 的进口水头下最不利
+    滴头仍到不了阈值，它的 H_lo 就一定高于 b（τ 是二分中点的最大偏差），直接
+    淘汰，省掉整轮二分。淘汰只看"一定更差"，所以结果与逐个二分完全相同。
+    """
+    cfg, spec = ctx.cfg, ctx.cfg.spec
+    lo, hi = cfg.h_lo_bracket
+    req = cfg.h_min_req_m
+    tau = (hi - lo) / 2.0 ** (cfg.h_lo_iters + 1)
+    best = None
+    for cid, mode, ix, y in cands:
+        ctx.check_cancel()
+        try:
+            geom = build_zone(poly, y, mode, inlet_x=ix, spec=spec)
+        except _SOLVE_ERRORS:
+            continue
+        eta = coverage_ratio(geom)
+        if eta < cfg.eta_min:
+            continue
+        if best is not None and best[0] + tau < hi:
+            try:
+                pruned = ctx.solver.solve(geom, best[0] + tau).h_min < req
+            except _SOLVE_ERRORS:
+                pruned = False
+            if pruned:
+                ctx.n_pruned += 1
+                continue
+        try:
+            hh = _hlo_exact(ctx, geom)
+        except _SOLVE_ERRORS:
+            continue
+        if hh <= PRED_MAX_M and (best is None or hh < best[0]):
+            best = (float(hh), cid, mode, ix, y, eta, "exact")
+    return best
+
+
 def query_zone(ctx: _Context, poly):
     """一个区多边形 → (H_lo, cid, mode, inlet_x, y_man, η, method) 或 None。"""
     cfg = ctx.cfg
@@ -726,66 +783,22 @@ def query_zone(ctx: _Context, poly):
     ctx.n_queries += 1
     ctx.n_cands += len(cands)
     use_exact = (cfg.engine == "exact" or ctx.surrogate is None
-                 or (cfg.engine == "surrogate" and a_poly < cfg.trust_min_area_m2))
+                 or (cfg.engine == "hybrid" and not trust_surrogate(cfg, a_poly)))
     if use_exact:
         ctx.n_exact += 1
-        best = None
-        for cid, mode, ix, y in cands:
-            ctx.check_cancel()
-            try:
-                geom = build_zone(poly, y, mode, inlet_x=ix, spec=spec)
-            except (ValueError, ZeroDivisionError, FloatingPointError):
-                continue
-            eta = coverage_ratio(geom)
-            if eta < cfg.eta_min:
-                continue
-            try:
-                hh = _hlo_exact(ctx, geom)
-            except (ValueError, ZeroDivisionError, FloatingPointError,
-                    np.linalg.LinAlgError):
-                continue
-            if hh <= PRED_MAX_M and (best is None or hh < best[0]):
-                best = (float(hh), cid, mode, ix, y, eta, "exact")
-        return best
+        return _query_exact(ctx, poly, cands)
 
-    rows, metas = feature_rows(poly, spec)
+    rows, metas = feature_rows(poly, spec, cands)
     h = ctx.surrogate.predict_hlo(rows)
     if abs(spec.roughness - 140.0) > 1e-9:
         h = np.array([correct_roughness(v, spec.roughness, cfg.h_min_req_m)
                       for v in h])
-    if cfg.engine == "hybrid" and cfg.hybrid_top > 0:
-        ctx.n_exact += 1
-        elig = []
-        for (cid, mode, ix, y), hh in zip(metas, h):
-            if hh > PRED_MAX_M:
-                continue
-            try:
-                geom = build_zone(poly, y, mode, inlet_x=ix, spec=spec)
-            except (ValueError, ZeroDivisionError, FloatingPointError):
-                continue
-            eta = coverage_ratio(geom)
-            if eta < cfg.eta_min:
-                continue
-            elig.append((float(hh), cid, mode, ix, y, eta, geom))
-        elig.sort(key=lambda t: t[0])
-        best = None
-        for hh, cid, mode, ix, y, eta, geom in elig[:cfg.hybrid_top]:
-            ctx.check_cancel()
-            try:
-                he = _hlo_exact(ctx, geom)
-            except (ValueError, ZeroDivisionError, FloatingPointError,
-                    np.linalg.LinAlgError):
-                continue
-            if he <= PRED_MAX_M and (best is None or he < best[0]):
-                best = (float(he), cid, mode, ix, y, eta, "exact")
-        return best
-
     ctx.n_surrogate += 1
     best = None
     for (cid, mode, ix, y), hh in zip(metas, h):
         try:
             geom = build_zone(poly, y, mode, inlet_x=ix, spec=spec)
-        except (ValueError, ZeroDivisionError, FloatingPointError):
+        except _SOLVE_ERRORS:
             continue
         eta = coverage_ratio(geom)
         if eta >= cfg.eta_min and hh <= PRED_MAX_M and (best is None or hh < best[0]):
@@ -1034,8 +1047,8 @@ def resolve_engine(config: PlannerConfig,
                    surrogate: Optional[NumpySurrogate] = None):
     """确定实际使用的求解引擎。
 
-    规格超出代理适用域、或代理模型不可用时改为精确求解。返回
-    (生效配置, 代理或 None, 提示列表)；不修改传入的 config。
+    规格超出代理训练域、或代理模型不可用时整份规划改为精确求解（小区求解器）。
+    返回 (生效配置, 代理或 None, 提示列表)；不修改传入的 config。
     """
     cfg = dataclasses.replace(config)
     notes: List[str] = []
@@ -1045,10 +1058,11 @@ def resolve_engine(config: PlannerConfig,
         ok, reasons = in_domain(cfg.spec)
         if not ok:
             cfg.engine = "exact"
-            notes.append("规格超出代理适用域，已改为精确求解：" + "；".join(reasons))
+            notes.append("规格超出代理模型适用域，整份规划改用小区求解器（较慢）："
+                         + "；".join(reasons))
         elif surrogate is None:
             cfg.engine = "exact"
-            notes.append("代理模型不可用，已改为精确求解")
+            notes.append("代理模型不可用，整份规划改用小区求解器")
     if cfg.engine == "exact":
         surrogate = None
     return cfg, surrogate, notes
@@ -1063,8 +1077,8 @@ def plan(grid: PriorityGrid, config: Optional[PlannerConfig] = None,
     """运行分区规划。
 
     source_xy 为网格局部坐标系的水源坐标（见 PriorityGrid）；缺省为田块
-    下缘中点。surrogate 缺省时自动加载包内模型；规格超出代理适用域、或
-    代理模型不可用时，自动改为精确求解并记入 result.notes。
+    下缘中点。surrogate 缺省时自动加载包内模型；规格超出代理训练域、或
+    代理模型不可用时，整份规划改为精确求解并记入 result.notes。
     """
     t0 = time.perf_counter()
     errs = (config or PlannerConfig()).validate()
@@ -1126,7 +1140,8 @@ def plan(grid: PriorityGrid, config: Optional[PlannerConfig] = None,
         domain_summaries=domain_summaries, uncovered_domains=uncovered,
         source_xy=source_xy, cell_m=grid.cell_m,
         origin_xy=(grid.origin_x, grid.origin_y),
-        n_queries=ctx.n_queries, n_cands=ctx.n_cands, n_solves=solver.n_solves)
+        n_queries=ctx.n_queries, n_cands=ctx.n_cands, n_solves=solver.n_solves,
+        n_pruned=ctx.n_pruned)
     _fill_geometry(result)
     ctx.report(1.0, "规划完成")
     return result
@@ -1144,6 +1159,7 @@ def verify(result: PlanResult,
 
     hf_main 给定时用它作为各区主管损失（如树状主管的结果），否则沿用
     规划时的星形估算。结果写回 result.zones 的 *_exact / cu / q_lph 字段。
+    规划时已经用小区求解器二分过的区（method == "exact"）不再重复二分。
     """
     t0 = time.perf_counter()
     cfg = result.config
@@ -1160,10 +1176,12 @@ def verify(result: PlanResult,
         try:
             geom = build_zone(z.polygon_uv, z.y_man, z.inlet_mode,
                               inlet_x=z.inlet_x, spec=spec)
-            h_true, _censored = solver.min_inlet_head(
-                geom, cfg.h_min_req_m, lo, hi, cfg.h_lo_iters)
-        except (ValueError, ZeroDivisionError, FloatingPointError,
-                np.linalg.LinAlgError):
+            if z.method == "exact":
+                h_true = float(z.h_lo)        # 规划时已按同一区间、同一次数二分过
+            else:
+                h_true, _censored = solver.min_inlet_head(
+                    geom, cfg.h_min_req_m, lo, hi, cfg.h_lo_iters)
+        except _SOLVE_ERRORS:
             n_skipped += 1
             continue
         z.submain_x0 = float(geom.x_nodes[0])
@@ -1340,5 +1358,5 @@ __all__ = [
     "zone_costs", "zone_head_demand", "required_head", "query_zone",
     "build_zones", "segment_domains", "find_theta", "evaluate_domain",
     "rot_bins", "dp_cuts_cfg", "section_bounds", "zone_polygon", "make_score",
-    "star_design", "resolve_engine",
+    "star_design", "resolve_engine", "trust_surrogate",
 ]

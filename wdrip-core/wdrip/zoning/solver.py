@@ -11,6 +11,12 @@ Hazen-Williams 公式），不再依赖原文的 fishbone 链解器。
 由多边形上下包络与支管线之差给出，并按滴头数整数化（n = round(L/s_emit)）。
 平地、Hazen-Williams。
 
+链解有三条路，解的是同一组方程、同一收敛判据（最大残差 < 1e-9）：
+_newton_chain（Newton + 投影线搜，逐根，移植口径）、_newton_chain_batch（同一根链
+在多个进口水头下一起做 Newton 步，结果与逐根逐位一致）、_picard_chain_batch（向量化
+的不动点扫描，solve_chain_batch 先用它、未收敛的行再回退 Newton）。ZoneSolver 默认
+把一个分区的全部毛管放进同一次批量求解（batch=False 保留逐根的参考实现）。
+
 进口模式：
   end_left / end_right : 支管端部进水（进口水头直接给在端节点，无主管）
   mid_bottom / mid_top : 底/顶边界进水，竖直主管到汇合节点 (x_j, y_man)，
@@ -28,7 +34,7 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .geometry import (MU, col_span, convex_hull, is_convex, poly_area,
+from .geometry import (MU, col_span, col_spans, convex_hull, is_convex, poly_area,
                        row_span)
 
 HW_COEF = 10.67
@@ -118,12 +124,134 @@ def _newton_chain(h_in: float, q_of, lengths: np.ndarray, d_mm,
     return H
 
 
+def _newton_chain_batch(h_in, q_of, lengths, d_mm, c_factor,
+                        iters: int = 80, tol: float = 1e-9) -> np.ndarray:
+    """_newton_chain 的批量版：同一根链（同出流律、同管长）在不同进口水头下一起解。
+
+    h_in (B,) → H (B, n)。每行的算式、迭代次序与步长回溯和 _newton_chain 逐个
+    求解完全一致（已收敛的行不再更新），只是把几百根同长度毛管的牛顿步合并成
+    一次批量线性求解。q_of 须是 _PowerLaw；B = 1 且 k 为一维时直接走 _newton_chain。
+    """
+    h_in = np.asarray(h_in, float)
+    n = q_of.n_nodes
+    if n <= 1:
+        return h_in.reshape(-1, 1)
+    if len(h_in) == 1 and np.ndim(q_of.k) == 1:
+        return _newton_chain(float(h_in[0]), q_of, lengths, d_mm, c_factor,
+                             iters, tol)[None, :]
+    lengths = np.asarray(lengths, float)
+    a = HW_COEF * lengths / (c_factor ** HW_EXP * (d_mm / 1000.0) ** HW_DIA_EXP)
+    m = HW_EXP
+    nn = n - 1
+    base = -np.eye(nn)
+    idx = np.arange(1, nn)
+    base[idx, idx - 1] += 1.0
+    upper = np.tri(nn, nn, 0).T.astype(bool)       # 含对角线的上三角
+
+    def resid(Hv):
+        q, _ = q_of(Hv)
+        Q = np.cumsum(q[:, ::-1], axis=1)[:, ::-1][:, 1:]
+        return (Hv[:, :-1] - Hv[:, 1:]) - a * np.abs(Q) ** m, q
+
+    H = np.repeat(h_in[:, None], n, axis=1)
+    active = np.ones(len(h_in), bool)
+    for _ in range(iters):
+        r, q = resid(H)
+        active &= np.max(np.abs(r), axis=1) >= tol
+        if not active.any():
+            break
+        rows = np.nonzero(active)[0]
+        Hs, qs, rs = H[rows], q[rows], r[rows]
+        Q = np.cumsum(qs[:, ::-1], axis=1)[:, ::-1][:, 1:]
+        _, g = q_of(Hs)
+        coef = a * m * np.maximum(np.abs(Q), 1e-12) ** (m - 1.0)
+        J = np.broadcast_to(base, (len(rows), nn, nn)) - coef[:, :, None] * g[:, None, 1:] * upper
+        try:
+            dU = np.linalg.solve(J, -rs[:, :, None])[:, :, 0]
+        except np.linalg.LinAlgError:            # 逐行回退，口径同 _newton_chain
+            dU = np.empty_like(rs)
+            for i in range(len(rows)):
+                try:
+                    dU[i] = np.linalg.solve(J[i], -rs[i])
+                except np.linalg.LinAlgError:
+                    dU[i] = np.linalg.lstsq(J[i], -rs[i], rcond=None)[0]
+        step = np.ones(len(rows))
+        r_norm = np.max(np.abs(rs), axis=1)
+        pending = np.ones(len(rows), bool)         # 尚未接受的行；已接受的行不再改动
+        for _ls in range(8):
+            H_try = Hs.copy()
+            H_try[pending, 1:] = np.maximum(Hs[pending, 1:]
+                                            + step[pending, None] * dU[pending], 0.0)
+            accept = pending & ((np.max(np.abs(resid(H_try)[0]), axis=1) < r_norm)
+                                | (step < 0.05))
+            Hs[accept] = H_try[accept]
+            pending &= ~accept
+            if not pending.any():
+                break
+            step[pending] *= 0.5
+        H[rows] = Hs
+    return H
+
+
+def _picard_chain_batch(h_in, k, x, lengths, d_mm, c_factor, eps: float = 1e-4,
+                        tol: float = 1e-9, sweeps: int = 60):
+    """同一根幂律链在不同进口水头下一起解（Picard 扫描，向量化）。
+
+    每轮扫描：由当前压力算滴头流量与各管段流量（一次反向累加），再沿管累加
+    沿程损失得到新的压力剖面（一次正向累加）。这是线性收敛的不动点迭代，
+    收缩因子约 1.852·x·Δh/H（常规工况 x = 0.5、Δh/H ≈ 0.2 时约 0.2），十几轮
+    即可到 1e-9；收敛判据与 _newton_chain 相同（最大残差 < tol），解的是同一组
+    方程。返回 (H (B, n), 是否收敛 (B,))，未收敛的行由调用方交给 Newton。
+    """
+    h_in = np.asarray(h_in, float)
+    k = np.asarray(k, float)
+    n = np.shape(k)[-1]
+    if n <= 1:
+        return h_in.reshape(-1, 1), np.ones(len(h_in), bool)
+    lengths = np.asarray(lengths, float)
+    a = HW_COEF * lengths / (c_factor ** HW_EXP * (d_mm / 1000.0) ** HW_DIA_EXP)
+    m = HW_EXP
+    H = np.repeat(h_in[:, None], n, axis=1)
+    ok = np.zeros(len(h_in), bool)
+    for _ in range(sweeps):
+        q = k * np.maximum(H, eps) ** x
+        Q = np.cumsum(q[:, ::-1], axis=1)[:, ::-1][:, 1:]
+        loss = a * np.abs(Q) ** m
+        r = (H[:, :-1] - H[:, 1:]) - loss
+        ok = np.max(np.abs(r), axis=1) < tol
+        if ok.all():
+            return H, ok
+        H_new = np.empty_like(H)
+        H_new[:, 0] = h_in
+        H_new[:, 1:] = h_in[:, None] - np.cumsum(loss, axis=1)
+        H = np.where(ok[:, None], H, H_new)        # 已收敛的行保持不动
+    return H, ok
+
+
+def solve_chain_batch(h_in, k, x, lengths, d_mm, c_factor, eps: float = 1e-4) -> np.ndarray:
+    """同一根幂律链在多个进口水头下的解（h_in (B,) → H (B, n)）。
+
+    k 为 (n,)；也可以是 (B, n)——某些行的末尾节点取 k = 0（没有出流的补位节点，
+    压力恒等于该行最后一个实节点的压力），相当于同批求解不同长度的链。
+    与逐根调用 solve_chain_robust 同口径（最大残差 < 1e-9）：先做向量化扫描，
+    扫描没有收敛的行再按 _newton_chain 的 Newton 迭代（含步长回溯）求解。
+    """
+    h_in = np.asarray(h_in, float)
+    k = np.asarray(k, float)
+    H, ok = _picard_chain_batch(h_in, k, x, lengths, d_mm, c_factor, eps)
+    bad = ~ok
+    if bad.any():
+        H[bad] = _newton_chain_batch(h_in[bad], _PowerLaw(k if np.ndim(k) == 1 else k[bad], x, eps),
+                                     lengths, d_mm, c_factor)
+    return H
+
+
 class _PowerLaw:
     """均匀幂律出流：q = k·max(H,ε)^x（毛管内部）。"""
 
     def __init__(self, k, x, eps=1e-4):
         self.k, self.x, self.eps = np.asarray(k, float), x, eps
-        self.n_nodes = len(self.k)
+        self.n_nodes = np.shape(self.k)[-1]     # k 可带批维：(n,) 或 (B, n)
 
     def __call__(self, H):
         Hc = np.maximum(H, self.eps)
@@ -325,21 +453,16 @@ def build_zone(polygon, y_man: float, inlet_mode: str,
         raise ValueError("支管高度处无可容毛管列")
     xs = s * np.arange(k0, k1 + 1)
 
-    cols, nups, ndns = [], [], []
-    for i, x in enumerate(xs):
-        sp = col_span(polygon, float(x))
-        if sp is None:
-            continue
-        ylo, yhi = sp
-        nu = int(round((yhi - y_man) / spec.emitter_spacing))
-        nd = int(round((y_man - ylo) / spec.emitter_spacing))
-        if nu < 1 and nd < 1:
-            continue
-        cols.append(i)
-        nups.append(max(nu, 0))
-        ndns.append(max(nd, 0))
-    if not cols:
+    # 各列毛管长（上下包络与支管线之差）按滴头数整数化；交段一次算完（col_spans）
+    y_lo, y_hi, ok = col_spans(polygon, xs)
+    nu = np.round((y_hi - y_man) / spec.emitter_spacing).astype(int)
+    nd = np.round((y_man - y_lo) / spec.emitter_spacing).astype(int)
+    valid = ok & ~((nu < 1) & (nd < 1))
+    if not valid.any():
         raise ValueError("多边形内无有效毛管列")
+    cols = np.nonzero(valid)[0]
+    nups = np.maximum(nu[valid], 0)
+    ndns = np.maximum(nd[valid], 0)
 
     if inlet_mode in ("end_left", "end_right"):
         j_idx = 0 if inlet_mode == "end_left" else len(xs) - 1
@@ -361,7 +484,6 @@ def build_zone(polygon, y_man: float, inlet_mode: str,
                     main_len=main_len, col_idx=np.asarray(cols, int),
                     n_up=np.asarray(nups, int), n_dn=np.asarray(ndns, int),
                     area_poly=poly_area(polygon), inlet_x=inlet_x)
-
 
 # ---------------------------------------------------------------- #
 # 毛管响应与两级求解
@@ -405,17 +527,52 @@ def _main_end(h_in: float, length: float, d_mm: float, draw: float,
     return float(h_in - hw_loss(length, draw, d_mm, roughness))
 
 
+def _lateral_flows_batch(geom: ZoneGeom, p_nodes: np.ndarray) -> Tuple[np.ndarray, float]:
+    """逐列精确剖面：全区毛管（每列上、下各一根）放进同一次批量求解。
+
+    短毛管末端补出流为 0 的节点——没有出流就没有沿程损失，补出来的节点压力
+    恒等于末端压力，前面各节点的方程与短毛管自身完全相同，所以结果与逐根求解
+    一致，而不必按长度分组（不规则分区的毛管长度有几十上百种）。
+
+    返回 (全区滴头出流 L/h（先各列上侧毛管、后各列下侧毛管；求和 / 取最小 / CU
+    与次序无关）, 最不利滴头压力 m)。下标只在第一次调用时构建，缓存在几何对象上
+    （二分的各轮用同一个几何）。
+    """
+    spec = geom.spec
+    plan = getattr(geom, "_batch_plan", None)
+    if plan is None:
+        has_up, has_dn = geom.n_up >= 1, geom.n_dn >= 1
+        col_of = np.concatenate([geom.col_idx[has_up], geom.col_idx[has_dn]])
+        nodes = np.concatenate([geom.n_up[has_up], geom.n_dn[has_dn]]) + 1     # 首滴头挂在支管节点上
+        mask = np.arange(int(nodes.max()))[None, :] < nodes[:, None]  # 实节点（其余为补的节点）
+        plan = (mask, np.nonzero(mask.ravel())[0], col_of)             # 行主序取实节点
+        geom._batch_plan = plan
+    mask, src, col_of = plan
+    k_pad = np.where(mask, spec.emit_k, 0.0)
+    p_row = np.maximum(p_nodes[geom.col_idx[col_of]], 0.0)
+    H = solve_chain_batch(p_row, k_pad, spec.emitter_x,
+                          np.full(k_pad.shape[1] - 1, spec.emitter_spacing),
+                          spec.lateral_d_mm, spec.roughness)
+    h_min = float(np.where(mask, H, np.inf).min())
+    return k_pad.ravel()[src] * np.maximum(H.ravel()[src], 1e-2) ** spec.emitter_x * 3.6e6, h_min
+
+
 class ZoneSolver:
     """分区求解器：毛管响应网格按实例缓存。
 
     cancel_check：可选的无参回调，返回 True 时下一次 solve() 抛 ZoningCancelled
     （用于后台任务及时响应取消）。
+
+    batch=True（默认）时逐列精确剖面把全区的毛管放进同一次批量求解
+    （_lateral_flows_batch），与逐根求解是同一组方程、同一收敛判据；
+    batch=False 保留逐根调用链解的参考实现，供对照。
     """
 
-    def __init__(self):
+    def __init__(self, batch: bool = True):
         self._lat_cache = {}
         self.n_solves = 0           # 精确剖面求解次数（诊断用）
         self.cancel_check: Optional[Callable[[], bool]] = None
+        self.batch = bool(batch)
 
     def clear_cache(self):
         self._lat_cache.clear()
@@ -435,16 +592,24 @@ class ZoneSolver:
             return hit
         kk = np.full(n_nodes, spec.emit_k)
         lens = np.full(n_nodes - 1, spec.emitter_spacing)
-        qs, hs, cus = [], [], []
-        for p in p_grid:
-            H = solve_chain_robust(float(p), kk, spec.emitter_x, lens,
+        if self.batch:
+            Hs = solve_chain_batch(p_grid, kk, spec.emitter_x, lens,
                                    spec.lateral_d_mm, spec.roughness)
-            q = kk * np.maximum(H, 1e-2) ** spec.emitter_x
-            qs.append(float(q.sum()))
-            hs.append(float(H.min()))
-            cus.append(christiansen_cu(q * 3.6e6))
-        resp = LateralResponse(p_grid.copy(), np.asarray(qs), np.asarray(hs),
-                               np.asarray(cus))
+            qs_all = kk * np.maximum(Hs, 1e-2) ** spec.emitter_x
+            qs = qs_all.sum(axis=1)
+            hs = Hs.min(axis=1)
+            cus = [christiansen_cu(q) for q in qs_all * 3.6e6]
+        else:
+            qs, hs, cus = [], [], []
+            for p in p_grid:
+                H = solve_chain_robust(float(p), kk, spec.emitter_x, lens,
+                                       spec.lateral_d_mm, spec.roughness)
+                q = kk * np.maximum(H, 1e-2) ** spec.emitter_x
+                qs.append(float(q.sum()))
+                hs.append(float(H.min()))
+                cus.append(christiansen_cu(q * 3.6e6))
+        resp = LateralResponse(p_grid.copy(), np.asarray(qs, float), np.asarray(hs, float),
+                               np.asarray(cus, float))
         self._lat_cache[key] = resp
         return resp
 
@@ -525,22 +690,25 @@ class ZoneSolver:
         p_nodes, q_curve, _curves = self.manifold_solve(geom, h_in, p_grid)
 
         # ---- 逐列精确剖面 → 区级真值（CU/H_min/Q） ----
-        flows_lph = []
-        h_min = float("inf")
-        for c, i in enumerate(geom.col_idx):
-            p_i = float(max(p_nodes[i], 0.0))
-            for nseg in (geom.n_up[c], geom.n_dn[c]):
-                if nseg >= 1:
-                    n_e = nseg + 1
-                    H = solve_chain_robust(p_i, np.full(n_e, spec.emit_k),
-                                           spec.emitter_x,
-                                           np.full(n_e - 1, spec.emitter_spacing),
-                                           spec.lateral_d_mm, spec.roughness)
-                    q = (np.full(n_e, spec.emit_k)
-                         * np.maximum(H, 1e-2) ** spec.emitter_x)
-                    flows_lph.append(q * 3.6e6)
-                    h_min = min(h_min, float(H.min()))
-        allq = np.concatenate(flows_lph)
+        if self.batch:
+            allq, h_min = _lateral_flows_batch(geom, p_nodes)
+        else:
+            flows_lph = []
+            h_min = float("inf")
+            for c, i in enumerate(geom.col_idx):
+                p_i = float(max(p_nodes[i], 0.0))
+                for nseg in (geom.n_up[c], geom.n_dn[c]):
+                    if nseg >= 1:
+                        n_e = nseg + 1
+                        H = solve_chain_robust(p_i, np.full(n_e, spec.emit_k),
+                                               spec.emitter_x,
+                                               np.full(n_e - 1, spec.emitter_spacing),
+                                               spec.lateral_d_mm, spec.roughness)
+                        q = (np.full(n_e, spec.emit_k)
+                             * np.maximum(H, 1e-2) ** spec.emitter_x)
+                        flows_lph.append(q * 3.6e6)
+                        h_min = min(h_min, float(H.min()))
+            allq = np.concatenate(flows_lph)
         return ZoneSolution(q_m3s=float(allq.sum() / 3.6e6), q_curve_m3s=q_curve,
                             h_min=h_min, cu=float(christiansen_cu(allq)),
                             p_junction=float(p_nodes[geom.j_idx]),

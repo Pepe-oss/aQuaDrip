@@ -287,15 +287,32 @@ dlg.combo_priority.setCurrentIndex(idx)
 dlg.combo_prio_field.setCurrentIndex(dlg.combo_prio_field.findData("cls"))
 dlg.chk_cap_auto.setChecked(False)
 dlg.spin_cap.setValue(6.5)
+check("对话框: 默认混合引擎(训练域内代理 / 域外小区求解器)",
+      dlg.combo_engine.count() == 3 and dlg.combo_engine.currentData() == "hybrid"
+      and dlg.chk_verify.isEnabled())
 check("对话框: 规格在代理适用域内(无提示)", dlg.domain_label.text() == "", dlg.domain_label.text())
 dlg.spins["lateral_d_mm"].setValue(12.0)
-check("对话框: 域外规格给出提示", "代理适用域" in dlg.domain_label.text())
+check("对话框: 域外规格给出提示", "代理模型适用域" in dlg.domain_label.text())
+# 全小区求解器：规格是否在适用域内已无关，复核只算各区的 CU / 流量，没有开关的必要
+dlg.combo_engine.setCurrentIndex(dlg.combo_engine.findData("exact"))
+check("对话框: 全精确时不提示适用域、复核固定开启",
+      dlg.domain_label.text() == "" and dlg.chk_verify.isChecked() and not dlg.chk_verify.isEnabled(),
+      dlg.domain_label.text())
+dlg.combo_engine.setCurrentIndex(dlg.combo_engine.findData("hybrid"))
+check("对话框: 切回混合后提示与复核开关恢复",
+      "代理模型适用域" in dlg.domain_label.text() and dlg.chk_verify.isEnabled())
+# 规格域外：整份规划实际走小区求解器，即使取消勾选也执行复核（只算各区的 CU / 流量）
+dlg.chk_verify.setChecked(False)
+job_ood = dlg.build_job()
+check("对话框: 域外规格时复核固定执行", job_ood["verify"] and job_ood["config"].engine == "hybrid")
 dlg.spins["lateral_d_mm"].setValue(16.0)
+dlg.chk_verify.setChecked(True)
 job = dlg.build_job()
 check("对话框: 任务 = 网格 + 配置 + 水源 + 坐标框架",
       int(job["grid"].mask.sum()) == 8000 and job["frame"]["origin"] == meta["origin"]
       and job["source_xy"] == (source["x"], source["y"]) and job["verify"]
-      and job["mainline"] == "optimal" and set(np.unique(job["grid"].priority).tolist()) == {1, 2})
+      and job["config"].engine == "hybrid" and job["mainline"] == "optimal"
+      and set(np.unique(job["grid"].priority).tolist()) == {1, 2})
 dlg._start(job)
 t0 = time.time()
 while dlg.is_running() and time.time() - t0 < 300:
@@ -307,6 +324,9 @@ for _ in range(200):
 check("对话框: 后台规划完成并汇总", not dlg.is_running() and dlg.table.rowCount() == n
       and dlg.btn_write.isEnabled() and "规划完成" in dlg.summary.text(), dlg.status.text())
 check("对话框: 摘要含主管布线信息", "绕开分区支管" in dlg.summary.text(), "")
+check("对话框: 摘要给出代理 / 小区求解器各算了多少个区",
+      "求解：混合（代理模型 " in dlg.summary.text()
+      and f"小区求解器 {sum(1 for z in res.zones if z.method == 'exact')} 区" in dlg.summary.text())
 dlg._on_write()
 check("对话框: 写入项目图层", zones_l.featureCount() == n and valves_l.featureCount() == n
       and pipes_l.featureCount() == added["aqd_pipes"] and dlg.btn_laterals.isEnabled()

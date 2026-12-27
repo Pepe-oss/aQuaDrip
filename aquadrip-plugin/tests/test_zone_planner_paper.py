@@ -3,7 +3,7 @@
 图层 → 同步为管网 → 阀门是分区与主管之间唯一的通路 → 逐区轮灌模拟（WNTR）。
 
 只有真实排布才会出现的情况都在这里：99 条绕行、端部进水的分区相邻时阀门上游点被夹住、
-多条树边共用干管。约 4 分钟（含精确复核），设置 WDRIP_SLOW_TESTS=1 时才运行。
+多条树边共用干管。约 1 分钟（含精确复核与逐区轮灌模拟），设置 WDRIP_SLOW_TESTS=1 时才运行。
 """
 import json
 import os
@@ -18,7 +18,7 @@ from _bootstrap import init_qgis, IF, LOGS, PLUGIN_DIR, WDRIP_CORE  # noqa: E402
 import _planner_fixture as fx  # noqa: E402
 
 if os.environ.get("WDRIP_SLOW_TESTS") != "1":
-    print("SKIP：设置 WDRIP_SLOW_TESTS=1 运行（论文田块 116 区全流程，约 4 分钟）")
+    print("SKIP：设置 WDRIP_SLOW_TESTS=1 运行（论文田块 116 区全流程，约 1 分钟）")
     sys.exit(0)
 
 app, canvas = init_qgis(fx.CRS)
@@ -59,7 +59,7 @@ cfg = PlannerConfig.from_string("1111", zone_cap_area_m2=9.1 * MU, source_head_m
                                 spec=ZoneSpec(submain_d_mm=110.0))
 t0 = time.perf_counter()
 res = plan(grid, cfg, source_xy=src_xy, tag="paper")
-# 所需水头：规划口径（代理预测的 H_lo）不高于论文值，精确复核后才等于论文值
+# 默认混合模式：小分区走小区求解器，规划口径 13.83 m 低于纯代理口径的论文值 14.60 m
 check("规划: 论文案例 9 域 / 116 区 / 覆盖 99.66%",
       res.n_domains == 9 and res.n_zones == 116 and abs(res.coverage - 0.9966) < 1e-3,
       f"{res.n_domains} 域 / {res.n_zones} 区 / {res.coverage:.4f}")

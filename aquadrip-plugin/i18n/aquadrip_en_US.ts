@@ -3127,21 +3127,6 @@ This cannot be undone!</translation>
             <translation>Generate Laterals for Selected Zones</translation>
         </message>
         <message>
-            <location filename="../ui/zone_planner_dialog.py" line="611" />
-            <source>代理</source>
-            <translation>Surrogate</translation>
-        </message>
-        <message>
-            <location filename="../ui/zone_planner_dialog.py" line="251" />
-            <source>代理 + 精确复核（推荐）</source>
-            <translation>Surrogate + exact verification (recommended)</translation>
-        </message>
-        <message>
-            <location filename="../ui/zone_planner_dialog.py" line="252" />
-            <source>代理 + 部分精确</source>
-            <translation>Surrogate + partial exact</translation>
-        </message>
-        <message>
             <location filename="../ui/zone_planner_dialog.py" line="147" />
             <source>优先度:</source>
             <translation>Priority:</translation>
@@ -3157,24 +3142,9 @@ This cannot be undone!</translation>
             <translation>The priority raster layer no longer exists</translation>
         </message>
         <message>
-            <location filename="../ui/zone_planner_dialog.py" line="612" />
-            <source>全精确</source>
-            <translation>Fully exact</translation>
-        </message>
-        <message>
-            <location filename="../ui/zone_planner_dialog.py" line="253" />
-            <source>全精确（慢）</source>
-            <translation>Fully exact (slow)</translation>
-        </message>
-        <message>
             <location filename="../ui/zone_planner_dialog.py" line="128" />
             <source>关闭</source>
             <translation>Close</translation>
-        </message>
-        <message>
-            <location filename="../ui/zone_planner_dialog.py" line="625" />
-            <source>其中 {0} 个小于 0.13 ha 的小分区已用精确求解</source>
-            <translation>{0} small zones below 0.13 ha were solved exactly</translation>
         </message>
         <message>
             <location filename="../ui/zone_planner_dialog.py" line="694" />
@@ -3372,11 +3342,6 @@ This cannot be undone!</translation>
             <translation>Solver:</translation>
         </message>
         <message>
-            <location filename="../ui/zone_planner_dialog.py" line="610" />
-            <source>求解：{0}（查询 {1} 次 / 候选 {2} 个，{3:.0f} s）</source>
-            <translation>Solver: {0} ({1} queries / {2} candidates, {3:.0f} s)</translation>
-        </message>
-        <message>
             <location filename="../ui/zone_planner_dialog.py" line="203" />
             <source>流态指数 x</source>
             <translation>Flow exponent x</translation>
@@ -3467,11 +3432,6 @@ This cannot be undone!</translation>
             <translation>Planning conditions</translation>
         </message>
         <message>
-            <location filename="../ui/zone_planner_dialog.py" line="411" />
-            <source>规格超出代理适用域，将改用精确求解（较慢）：{0}</source>
-            <translation>Specifications are outside the surrogate domain; the exact solver will be used (slower): {0}</translation>
-        </message>
-        <message>
             <location filename="../ui/zone_planner_dialog.py" line="172" />
             <source>设计流量 (m³/h)</source>
             <translation>Design flow (m³/h)</translation>
@@ -3524,6 +3484,56 @@ This cannot be undone!</translation>
             <translation>The project already contains {0} pipes / {1} valves not created by the planner.
 
 The submains / mainline written by the planner may overlap them. Write anyway?</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="629" />
+            <source>代理模型</source>
+            <translation>Surrogate model</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="257" />
+            <source>代理模型只在训练域内可信：规格须在适用域内（见下方提示），分区面积须在 0.13–0.80 ha 之间。域外的分区改用小区求解器精确求解，与全精确的结果一致。</source>
+            <translation>The surrogate model is only reliable inside its training domain: the specifications must be in range (see the hint below) and the zone area must be between 0.13 and 0.80 ha. Zones outside it are solved exactly with the zone solver, giving the same result as the zone solver alone.</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="253" />
+            <source>代理模型（全部；规划后可逐区精确复核）</source>
+            <translation>Surrogate model (all zones; exact verification of each zone afterwards is optional)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="630" />
+            <source>小区求解器</source>
+            <translation>Zone solver</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="411" />
+            <source>小区求解器给出的已是精确值，这一步只计算各区的 CU 与流量</source>
+            <translation>The zone solver already gives exact values; this step only computes the CU and flow of each zone</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="255" />
+            <source>小区求解器（全部；较慢，不依赖代理模型）</source>
+            <translation>Zone solver (all zones; slower, does not rely on the surrogate model)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="628" />
+            <source>求解：{0}（代理模型 {1} 区 / 小区求解器 {2} 区；查询 {3} 次 / 候选 {4} 个，{5:.0f} s）</source>
+            <translation>Solver: {0} ({1} zones by surrogate model / {2} zones by zone solver; {3} queries / {4} candidates, {5:.0f} s)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="629" />
+            <source>混合</source>
+            <translation>Hybrid</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="251" />
+            <source>混合：训练域内用代理模型，域外用小区求解器（推荐）</source>
+            <translation>Hybrid: surrogate model inside its training domain, zone solver outside (recommended)</translation>
+        </message>
+        <message>
+            <location filename="../ui/zone_planner_dialog.py" line="428" />
+            <source>规格超出代理模型适用域，整份规划将改用小区求解器（较慢）：{0}</source>
+            <translation>Specifications are outside the surrogate model's domain; the whole plan will use the zone solver (slower): {0}</translation>
         </message>
     </context>
     <context>

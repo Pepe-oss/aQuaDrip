@@ -51,6 +51,31 @@ def row_span(poly: Sequence[Sequence[float]], y: float):
     return min(xs), max(xs)
 
 
+def col_spans(poly: Sequence[Sequence[float]], xs) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """多条竖直线与多边形的交段——col_span 的向量化版，逐位一致。
+
+    xs (n,) → (y_lo, y_hi, ok)：ok[i] 为 False 表示该处无交（col_span 返回 None）。
+    build_zone / shape_features 对一个多边形的几百列逐一求交段，逐列调用纯 Python 的
+    col_span 是规划耗时的大头；这里把各边的插值一次性算成 (边数 × 列数) 的矩阵。
+    """
+    p = np.asarray(poly, float)
+    q = np.roll(p, -1, axis=0)
+    x0, y0, x1, y1 = p[:, 0], p[:, 1], q[:, 0], q[:, 1]
+    keep = np.abs(x1 - x0) >= 1e-12                      # 竖直边：由相邻边覆盖
+    x0, y0, x1, y1 = x0[keep], y0[keep], x1[keep], y1[keep]
+    X = np.asarray(xs, float)[:, None]                   # (n, 1) 对 (边数,) 广播
+    inside = (X >= np.minimum(x0, x1) - 1e-9) & (X <= np.maximum(x0, x1) + 1e-9)
+    Y = y0 + ((X - x0) / (x1 - x0)) * (y1 - y0)
+    ok = inside.sum(axis=1) >= 2
+    y_lo = np.full(len(ok), np.nan)
+    y_hi = np.full(len(ok), np.nan)
+    if ok.any():
+        ym = np.where(inside[ok], Y[ok], np.nan)
+        y_lo[ok] = np.nanmin(ym, axis=1)
+        y_hi[ok] = np.nanmax(ym, axis=1)
+    return y_lo, y_hi, ok
+
+
 def poly_area(poly: Sequence[Sequence[float]]) -> float:
     """鞋带公式面积（m²）。"""
     p = np.asarray(poly, float)

@@ -1,6 +1,8 @@
 """wdrip.zoning 分区求解器测试——与 DripSimulation 同拓扑对照、Hlo 二分、
-CU 口径、单区评估。求解器移植自 LateralML planner/zone_irregular.py。"""
+CU 口径、单区评估、批量链解与逐根参考实现的等价性。求解器移植自 LateralML
+planner/zone_irregular.py。"""
 
+import math
 import os
 import sys
 import unittest
@@ -9,11 +11,12 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from wdrip.zoning.geometry import (col_span, convex_hull, is_convex,
+from wdrip.zoning.geometry import (col_span, col_spans, convex_hull, is_convex,
                                    poly_area, random_convex, row_span)
-from wdrip.zoning.solver import (ZoneSolver, ZoneSpec, ZoningCancelled,
+from wdrip.zoning.solver import (P_GRID_WIDE, ZoneSolver, ZoneSpec, ZoningCancelled,
                                  build_zone, christiansen_cu, coverage_ratio,
-                                 evaluate_zone, hw_loss, inlet_candidates)
+                                 evaluate_zone, hw_loss, inlet_candidates,
+                                 solve_chain_batch, solve_chain_robust)
 
 
 def _poly(area_m2=400.0, seed=42, n_v=6):
@@ -190,6 +193,60 @@ class TestBuildZone(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(len(inlet_candidates(self.poly)), 5)
 
+    def test_col_spans_match_scalar(self):
+        """向量化求交段与逐列 col_span 逐位一致（含顶点正上方、多边形外、竖直边）"""
+        rect = [(0.0, 0.0), (30.0, 0.0), (30.0, 40.0), (0.0, 40.0)]
+        xs = np.concatenate([np.linspace(-5.0, 35.0, 81), [0.0, 30.0, 12.3456789]])
+        for poly in (rect, self.poly, _poly(area_m2=900.0, seed=5)):
+            lo, hi, ok = col_spans(poly, xs)
+            for i, x in enumerate(xs):
+                sp = col_span(poly, float(x))
+                if sp is None:
+                    self.assertFalse(ok[i])
+                else:
+                    self.assertTrue(ok[i])
+                    self.assertEqual((lo[i], hi[i]), sp)
+
+    def test_build_zone_matches_scalar_reference(self):
+        """列切割的向量化实现与"逐列调用 col_span"的原实现逐位一致"""
+        spec = ZoneSpec(submain_d_mm=110.0)
+        s = spec.lateral_spacing
+        rng = np.random.default_rng(9)
+        for _ in range(10):
+            poly = random_convex(rng, n_v=int(rng.integers(4, 11)),
+                                 area_m2=float(rng.uniform(400.0, 6000.0)))
+            ys_p = [p[1] for p in poly]
+            H = max(ys_p) - min(ys_p)
+            for yf in (0.42, 0.5, 0.63):
+                y = min(ys_p) + yf * H
+                rs = row_span(poly, y)
+                for mode, frac in (("end_left", None), ("end_right", None),
+                                   ("mid_bottom", 0.37), ("mid_top", 0.71)):
+                    ix = None if frac is None else rs[0] + frac * (rs[1] - rs[0])
+                    geom = build_zone(poly, y, mode, inlet_x=ix, spec=spec)
+                    k0 = math.ceil(rs[0] / s - 1e-9)
+                    k1 = math.floor(rs[1] / s + 1e-9)
+                    if ix is not None:
+                        k_j = int(round(ix / s))
+                        k0, k1 = min(k0, k_j), max(k1, k_j)
+                    cols, nups, ndns = [], [], []
+                    for i, x in enumerate(s * np.arange(k0, k1 + 1)):
+                        sp = col_span(poly, float(x))
+                        if sp is None:
+                            continue
+                        nu = int(round((sp[1] - y) / spec.emitter_spacing))
+                        nd = int(round((y - sp[0]) / spec.emitter_spacing))
+                        if nu < 1 and nd < 1:
+                            continue
+                        cols.append(i)
+                        nups.append(max(nu, 0))
+                        ndns.append(max(nd, 0))
+                    self.assertTrue(cols)
+                    self.assertEqual(geom.col_idx.tolist(), cols)
+                    self.assertEqual(geom.n_up.tolist(), nups)
+                    self.assertEqual(geom.n_dn.tolist(), ndns)
+                    self.assertEqual(geom.x_nodes.tolist(), (s * np.arange(k0, k1 + 1)).tolist())
+
 
 class TestSolver(unittest.TestCase):
     def setUp(self):
@@ -270,6 +327,86 @@ class TestSolver(unittest.TestCase):
             q = rng.uniform(0.5, 3.0, size=200)
             self.assertAlmostEqual(christiansen_cu(q),
                                    UniformityAnalyzer.cu(q), places=12)
+
+
+class TestBatchSolver(unittest.TestCase):
+    """批量链解（Picard 扫描 + Newton 兜底）与逐根参考实现是同一组方程、同一收敛判据"""
+
+    def test_batch_newton_is_bitwise_identical(self):
+        from wdrip.zoning.solver import _PowerLaw, _newton_chain_batch
+        spec = ZoneSpec(emitter_x=0.5)
+        n = 90
+        k = np.full(n, spec.emit_k)
+        lens = np.full(n - 1, spec.emitter_spacing)
+        args = (lens, spec.lateral_d_mm, spec.roughness)
+        heads = np.concatenate([P_GRID_WIDE, np.linspace(0.3, 25.0, 37)])
+        ref = np.array([solve_chain_robust(float(h), k, spec.emitter_x, *args) for h in heads])
+        got = _newton_chain_batch(heads, _PowerLaw(k, spec.emitter_x), *args)
+        self.assertTrue(np.array_equal(got, ref))
+
+    def test_solve_chain_batch_matches_scalar(self):
+        for x, d_lat in ((0.5, 16.0), (0.15, 20.0), (0.5, 12.0)):
+            spec = ZoneSpec(emitter_x=x, lateral_d_mm=d_lat)
+            n = 140
+            k = np.full(n, spec.emit_k)
+            lens = np.full(n - 1, spec.emitter_spacing)
+            heads = np.concatenate([P_GRID_WIDE, np.linspace(0.2, 30.0, 60)])
+            got = solve_chain_batch(heads, k, spec.emitter_x, lens, spec.lateral_d_mm,
+                                    spec.roughness)
+            ref = np.array([solve_chain_robust(float(h), k, spec.emitter_x, lens,
+                                               spec.lateral_d_mm, spec.roughness)
+                            for h in heads])
+            self.assertLess(float(np.abs(got - ref).max()), 1e-7, msg=f"x={x}")
+            self.assertTrue(np.all(np.diff(got, axis=1) <= 1e-12))      # 压力沿程不升
+
+    def test_padded_rows_equal_short_chains(self):
+        """短链末尾补 k = 0 的节点：实节点上的解与短链自身相同，补位节点压力恒等于末端"""
+        spec = ZoneSpec(emitter_x=0.5)
+        n_long, n_short = 120, 37
+        k_pad = np.zeros((2, n_long))
+        k_pad[0] = spec.emit_k
+        k_pad[1, :n_short] = spec.emit_k
+        lens = np.full(n_long - 1, spec.emitter_spacing)
+        got = solve_chain_batch([12.0, 12.0], k_pad, spec.emitter_x, lens,
+                                spec.lateral_d_mm, spec.roughness)
+        ref_short = solve_chain_robust(12.0, np.full(n_short, spec.emit_k), spec.emitter_x,
+                                       lens[:n_short - 1], spec.lateral_d_mm, spec.roughness)
+        self.assertLess(float(np.abs(got[1, :n_short] - ref_short).max()), 1e-7)
+        self.assertLess(float(np.abs(got[1, n_short:] - got[1, n_short - 1]).max()), 1e-12)
+        self.assertTrue(np.all(np.diff(got[1, n_short - 1:]) == 0.0))
+
+    def test_single_head_fallback(self):
+        """只有一行、且带补位节点时也能回退到 Newton"""
+        from wdrip.zoning.solver import _picard_chain_batch
+        spec = ZoneSpec(emitter_x=0.5)
+        k_pad = np.zeros((1, 60))
+        k_pad[0, :40] = spec.emit_k
+        lens = np.full(59, spec.emitter_spacing)
+        H, ok = _picard_chain_batch(np.array([30.0]), k_pad, spec.emitter_x, lens,
+                                    spec.lateral_d_mm, spec.roughness, sweeps=1)
+        got = solve_chain_batch(np.array([30.0]), k_pad, spec.emitter_x, lens,
+                                spec.lateral_d_mm, spec.roughness)
+        ref = solve_chain_robust(30.0, np.full(40, spec.emit_k), spec.emitter_x, lens[:39],
+                                 spec.lateral_d_mm, spec.roughness)
+        self.assertFalse(ok[0])                       # 一轮扫描不会收敛 → 必须走回退
+        self.assertLess(float(np.abs(got[0, :40] - ref).max()), 1e-7)
+
+    def test_zone_solver_batch_matches_scalar(self):
+        poly = _poly(area_m2=3200.0, seed=11, n_v=7)
+        spec = ZoneSpec(submain_d_mm=110.0)
+        cx, cy = _mid(poly)
+        ref, bat = ZoneSolver(batch=False), ZoneSolver(batch=True)
+        for mode, ix in (("mid_bottom", cx), ("mid_top", cx), ("end_left", None),
+                         ("end_right", None)):
+            geom = build_zone(poly, cy, mode, inlet_x=ix, spec=spec)
+            for h in (4.0, 8.0, 12.0, 18.0):
+                a, b = ref.solve(geom, h), bat.solve(geom, h)
+                self.assertLess(abs(a.h_min - b.h_min), 1e-7, msg=f"{mode} {h}")
+                self.assertLess(abs(a.q_m3s - b.q_m3s) / a.q_m3s, 1e-7)
+                self.assertLess(abs(a.cu - b.cu), 1e-6)
+                self.assertEqual(a.n_emitters, b.n_emitters)
+            # 二分的每一步判断都相同 → H_lo 逐位一致
+            self.assertEqual(ref.min_inlet_head(geom), bat.min_inlet_head(geom))
 
 
 class TestAgainstDripSimulation(unittest.TestCase):

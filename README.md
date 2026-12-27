@@ -15,8 +15,8 @@ An intelligent drip irrigation design & fertigation analysis platform built on Q
 | QGIS ≥ 3.28 | LTR 或更新版本 / LTR or newer |
 | Python 依赖 `wntr` | 水力模拟引擎 / hydraulic engine(QGIS 自带 numpy/pandas,只需补装 wntr) |
 
-「分区规划」「分区水力评估」只用到 QGIS 自带的 numpy / scipy(随包带一个 0.5 MB 的代理模型),不需要额外依赖。
-/ Zone Planning and Zone Hydraulic Evaluation only need the numpy / scipy bundled with QGIS.
+「分区规划」「分区水力评估」只用到 QGIS 自带的 numpy / scipy,不需要额外依赖。随包带一个 0.5 MB 的代理模型(默认“混合”模式:规格与分区面积都在它的适用范围内时才用它,其余分区用内置的小区求解器精确求解)。
+/ Zone Planning and Zone Hydraulic Evaluation only need the numpy / scipy bundled with QGIS. A 0.5 MB surrogate model ships with the plugin and, in the default hybrid mode, is used only where it is reliable (in-range specifications and zone areas); every other zone is solved by the built-in exact zone solver.
 
 ### 方式一:ZIP 安装(推荐普通用户)/ Install from ZIP
 
