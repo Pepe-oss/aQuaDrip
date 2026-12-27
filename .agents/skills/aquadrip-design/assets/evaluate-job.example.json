@@ -1,0 +1,11 @@
+{
+  "polygons": "aqd_out/zones.geojson",
+  "spec": {
+    "lateral_spacing": 0.3, "emitter_spacing": 0.3,
+    "emitter_k": 0.506, "emitter_x": 0.5,
+    "lateral_d_mm": 16, "submain_d_mm": 110, "roughness": 130
+  },
+  "h_min_req_m": 8.0,
+  "source_head_m": 15,
+  "flow_cap_lph": 80000
+}

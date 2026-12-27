@@ -278,6 +278,15 @@ Simulation tests need an interpreter with WNTR. When the Python bundled with QGI
 plugin tests look for one on the PATH and skip otherwise. What each test covers is listed in
 [`aquadrip-plugin/tests/README.md`](aquadrip-plugin/tests/README.md).
 
+### Agent skill
+
+The repository ships a ZCode skill, [`aquadrip-design`](.agents/skills/aquadrip-design/SKILL.md): it lets an AI assistant guide the drip-irrigation design workflow and run zone-planning trials and zone hydraulic evaluation outside QGIS by calling `wdrip.zoning` directly (no QGIS needed, only numpy / scipy / shapely). Install it into the user-level skill directory so it works from any workspace:
+
+```bash
+bash .agents/skills/aquadrip-design/scripts/install.sh      # symlink into ~/.agents/skills/ by default
+.agents/skills/aquadrip-design/scripts/aqd selftest          # reproduces the paper baseline (9 domains / 116 zones)
+```
+
 ## Status
 
 - Version: 0.3.0 — core workflows (design → simulation → calibration → rotation) functional;

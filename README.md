@@ -240,6 +240,15 @@ WDRIP_SLOW_TESTS=1 bash aquadrip-plugin/tests/run_all.sh  # 连同论文田块 1
 模拟类的测试需要装有 WNTR 的解释器;QGIS 自带的 Python 没有 WNTR 时,插件测试会自动在
 PATH 上找,找不到则跳过。各测试覆盖的内容见 [`aquadrip-plugin/tests/README.md`](aquadrip-plugin/tests/README.md)。
 
+### Agent skill
+
+仓库自带一个 ZCode skill [`aquadrip-design`](.agents/skills/aquadrip-design/SKILL.md)：让 AI 助手指导滴灌设计流程，并在 QGIS 外直接调用 `wdrip.zoning` 做分区规划试算与分区水力评估（不依赖 QGIS，只需 numpy / scipy / shapely）。安装到用户级 skill 目录，任意工作区可用：
+
+```bash
+bash .agents/skills/aquadrip-design/scripts/install.sh      # 默认软链到 ~/.agents/skills/
+.agents/skills/aquadrip-design/scripts/aqd selftest          # 复现论文基准（9 域 / 116 区）即环境正常
+```
+
 ## 开发状态
 
 - 版本：0.3.0 — 核心工作流（设计 → 模拟 → 校准 → 轮灌）已可用；新增**分区规划**（按优先度栅格自动规划轮灌分区，落图分区多边形 / 行向 / 进水口 / 分区阀门 / 支管 / 树状主管）与**分区水力评估**，详见 [v0.3.0 发布说明](docs/RELEASE_NOTES_v0.3.0.md)

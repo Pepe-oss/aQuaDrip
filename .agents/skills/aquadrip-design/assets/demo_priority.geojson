@@ -1,0 +1,13 @@
+{
+"type": "FeatureCollection",
+"name": "demo_priority",
+"crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::32650"}},
+"features": [
+ {"type": "Feature", "properties": {"name": "高优先", "priority": 2}, "geometry": {"type": "Polygon", "coordinates": [
+  [[500000.0, 3300000.0], [500100.0, 3300000.0], [500100.0, 3300160.0], [500000.0, 3300160.0], [500000.0, 3300000.0]]
+ ]}},
+ {"type": "Feature", "properties": {"name": "低优先", "priority": 1}, "geometry": {"type": "Polygon", "coordinates": [
+  [[500100.0, 3300000.0], [500200.0, 3300000.0], [500200.0, 3300160.0], [500100.0, 3300160.0], [500100.0, 3300000.0]]
+ ]}}
+]
+}

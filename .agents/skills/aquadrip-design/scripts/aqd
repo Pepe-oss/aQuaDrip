@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# aqd — aQuaDrip 分区规划 / 水力评估的 headless 入口（不依赖 QGIS）
+#
+# 用法：aqd check|plan|evaluate --job 作业.json [--out 目录] [--set key=value …]
+#       aqd selftest
+# 环境变量：
+#   WDRIP_REPO   aQuaDrip 仓库根目录（自动定位失败时显式指定）
+#   WDRIP_PYTHON 带 numpy / scipy / shapely 的解释器（默认 <repo>/.venv/bin/python → python3）
+#
+# 仓库定位顺序：脚本真实路径向上找 wdrip-core/wdrip（软链安装与仓库内使用都适用）
+#   → $WDRIP_REPO → ~/.config/aquadrip-skill/repo_root（install.sh --copy 写入）
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+
+find_repo() {
+  local d="$SCRIPT_DIR"
+  while [ "$d" != "/" ]; do
+    [ -d "$d/wdrip-core/wdrip" ] && { echo "$d"; return 0; }
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+
+has_core() { [ -n "${REPO:-}" ] && [ -d "$REPO/wdrip-core/wdrip" ]; }
+
+REPO="${WDRIP_REPO:-}"
+has_core || REPO="$(find_repo || true)"
+if ! has_core && [ -f "$HOME/.config/aquadrip-skill/repo_root" ]; then
+  REPO="$(head -n 1 "$HOME/.config/aquadrip-skill/repo_root")"
+fi
+if ! has_core; then
+  echo "错误：找不到 aQuaDrip 的 wdrip-core。请设置 WDRIP_REPO=/path/to/aQuaDrip" >&2
+  exit 3
+fi
+
+PY="${WDRIP_PYTHON:-}"
+if [ -z "$PY" ]; then
+  if [ -x "$REPO/.venv/bin/python" ]; then PY="$REPO/.venv/bin/python"; else PY="python3"; fi
+fi
+
+export WDRIP_REPO="$REPO"
+export PYTHONPATH="$REPO/wdrip-core${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY" -B "$SCRIPT_DIR/aqd_zoning.py" "$@"

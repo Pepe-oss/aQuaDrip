@@ -1,0 +1,19 @@
+{
+  "field": "demo_field.geojson",
+  "priority": {"file": "demo_priority.geojson", "field": "priority"},
+  "source": {"xy": [500100, 3299990], "head_m": 15, "flow_lph": 80000},
+  "cell_m": 2.0,
+  "spec": {
+    "lateral_spacing": 0.3, "emitter_spacing": 0.3,
+    "emitter_k": 0.506, "emitter_x": 0.5,
+    "lateral_d_mm": 16, "submain_d_mm": 110, "roughness": 130
+  },
+  "conditions": "1111",
+  "zone_cap_mu": 6.5,
+  "theta_step_deg": 15,
+  "h_min_req_m": 8.0,
+  "engine": "hybrid",
+  "verify": true,
+  "mainline": "optimal",
+  "tag": "demo"
+}
